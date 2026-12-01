@@ -39,6 +39,7 @@ jobs:
           verify/test_dsse_verify.py
           verify/test_run_acceptance_contract.py
           verify/test_registry_auth_contract.py
+          verify/test_gateway_bootstrap.py
           verify/test_router_acceptance.py
           verify/test_dependency_contract.py
 
