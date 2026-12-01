@@ -283,11 +283,9 @@ def test_a11oy_v3_signing_requires_matching_immutable_verifiers():
     assert "sha256sum --check --status" in workflow
     assert "releases/download/v2.4.1/cosign-linux-amd64" not in workflow
     host_verifier = (ROOT / "verify" / "cosign-init.sh").read_text()
-    assert 'if [[ "$organ" == "a11oy" ]]; then' in host_verifier
     assert "cosign verify-attestation --type slsaprovenance" in host_verifier
     assert '--certificate-github-workflow-sha "$workflow_sha"' in host_verifier
     assert '--certificate-github-workflow-trigger "push"' in host_verifier
-    assert "exact A11oy signed provenance absent or invalid; no L1 downgrade" in host_verifier
 
     manifest = _deployment(ROOT / "manifests" / "organs" / "a11oy.yaml")
     pod = manifest["spec"]["template"]["spec"]
@@ -322,45 +320,62 @@ def test_signed_a11oy_image_has_measured_memory_admission_headroom():
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Unix executable and native Bash required")
-@pytest.mark.parametrize("attestation_accepted", [False, True])
-def test_a11oy_signed_provenance_is_a_hard_gate_not_l1_downgrade(
-    tmp_path, attestation_accepted
-):
+@pytest.mark.parametrize("rejected", [None, "a11oy", "sentra", "amaru", "rosie"])
+def test_exact_oci_provenance_is_required_per_publisher(tmp_path, rejected):
     binary = tmp_path / "bin"
     binary.mkdir()
+    calls = tmp_path / "attestation-calls.jsonl"
     cosign = binary / "cosign"
     cosign.write_text(
-        "#!/bin/sh\n"
-        'if [ "$1" = "verify-attestation" ]; then\n'
-        "  exit " + ("0" if attestation_accepted else "7") + "\n"
-        "fi\n"
-        "exit 0\n",
+        '''#!/usr/bin/env python3
+import json, os, sys
+if sys.argv[1] == "verify-attestation":
+    with open(os.environ["ATTESTATION_CALLS"], "a") as stream:
+        print(json.dumps(sys.argv[2:]), file=stream)
+    if sys.argv[-1] == os.environ["REJECT_IMAGE"]:
+        sys.exit(7)
+''',
         encoding="utf-8",
     )
     cosign.chmod(0o755)
     slsa = binary / "slsa-verifier"
     slsa.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     slsa.chmod(0o755)
-    environment = os.environ.copy()
-    environment["PATH"] = f"{binary}{os.pathsep}{environment['PATH']}"
-    environment["COSIGN_PUB"] = str(ROOT / "keys" / "cosign.pub")
+    def image(organ):
+        return f"ghcr.io/szl-holdings/{organ}@{ORGAN_RUNTIME_SPECS[organ]['digest']}"
+
+    environment = {
+        **os.environ,
+        "PATH": f"{binary}{os.pathsep}{os.environ['PATH']}",
+        "COSIGN_PUB": str(ROOT / "keys" / "cosign.pub"),
+        "ATTESTATION_CALLS": str(calls),
+        "REJECT_IMAGE": image(rejected) if rejected else "",
+    }
     outcome = subprocess.run(
-        ["bash", "verify/cosign-init.sh", "--all"],
-        cwd=ROOT,
-        env=environment,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=15,
-        check=False,
+        ["bash", "verify/cosign-init.sh", "--all"], cwd=ROOT, env=environment,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=15, check=False,
     )
-    if attestation_accepted:
-        assert outcome.returncode == 0, outcome.stdout.decode(errors="replace")
-        assert b"exact signed provenance verified" in outcome.stdout
-    else:
-        assert outcome.returncode != 0
-        assert b"exact A11oy signed provenance absent or invalid" in outcome.stdout
-        assert b"a11oy      FAIL" in outcome.stdout
-        assert b"sentra     PASS" in outcome.stdout
+    recorded = [json.loads(line) for line in calls.read_text().splitlines()]
+    by_image = {args[-1]: args for args in recorded}
+    peers = ("a11oy", "sentra", "amaru", "rosie")
+    assert len(recorded) == len(by_image) == len(peers)
+    for organ in peers:
+        spec = ORGAN_RUNTIME_SPECS[organ]
+        args = by_image[image(organ)]
+        expected = {
+            "--type": "slsaprovenance",
+            "--certificate-identity": f"https://github.com/szl-holdings/{organ}/.github/workflows/ghcr-build-push.yml@{spec['ref']}",
+            "--certificate-oidc-issuer": "https://token.actions.githubusercontent.com",
+            "--certificate-github-workflow-repository": f"szl-holdings/{organ}",
+            "--certificate-github-workflow-ref": spec["ref"],
+            "--certificate-github-workflow-sha": spec["source"],
+            "--certificate-github-workflow-trigger": "push",
+        }
+        assert dict(zip(args[:-1:2], args[1:-1:2], strict=True)) == expected
+        verdict = "FAIL" if organ == rejected else "PASS"
+        assert f"{organ:<10} {verdict}" in outcome.stdout
+    assert f"{PRIVATE_ORGAN:<10} PASS" in outcome.stdout
+    assert outcome.returncode == (1 if rejected else 0), outcome.stdout
 
 
 def test_all_organs_are_digest_pinned_to_exact_runtime_and_certificate_contracts():
