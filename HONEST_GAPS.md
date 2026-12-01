@@ -72,10 +72,10 @@ unavailable historical source repository current or reproducible.
   workflow in this repo yet, so no L2 is produced. L2 is enforced *only where a
   provenance attestation already exists* on an image. We are **not** Iron Bank,
   **not** FedRAMP, **not** CMMC L2+.
-- `verify/cosign-init.sh` runs `slsa-verifier verify-image` against every organ.
-  Where a provenance attestation exists, it is enforced (L2). Where none exists,
-  the organ is marked `[L1]` honest — we print that there is no provenance rather
-  than claiming a passing L2 check.
+- The host verifier requires Cosign to verify the exact signed SLSA predicate for
+  A11oy, Sentra, Amaru and Rosie. Their publishers use OCI referrers and an
+  organization-owned builder. A missing or invalid attestation fails the check.
+  The pinned Killinchu image follows its separate `slsa-verifier` policy.
 - The in-pod init container (`manifests/organs/*.yaml`) enforces **cosign** as the
   hard fail-closed gate; it treats missing SLSA provenance as L1-honest so a valid
   cosign signature is still allowed to start. The authoritative full gate is
@@ -98,7 +98,15 @@ unavailable historical source repository current or reproducible.
   fan-out, W3C context continuation, OTLP export, or five distinct Jaeger service
   identities. Those properties require runtime code in each immutable organ image.
 
-## 6. Five-service fan-out and OTLP trace are blocked, fail-closed
+## 6. Five-service fan-out and OTLP trace in the isolated kind cluster
+
+Protected-main commit `c553ddfb5a7ebf983e146326c94f5ff9e0b5645b` passed
+the five-service runtime check on November 25, 2026. The fan-out returned
+HTTP 200 with a 176-byte acknowledgment. Jaeger found eight fresh connected
+spans across A11oy, Sentra, Amaru, Killinchu and Rosie. The checks below
+document the earlier failures and the conditions for reproducing the result.
+[Acceptance run](https://github.com/szl-holdings/szl-build-env/actions/runs/45537273625) ·
+[Acceptance artifact](https://github.com/szl-holdings/szl-build-env/actions/runs/45537273625/artifacts/14987815951).
 
 - `verify/run-acceptance.sh` requires
   `GET /route?fanout=sentra,amaru,killinchu,rosie`, then requires one fresh Jaeger
@@ -117,8 +125,8 @@ unavailable historical source repository current or reproducible.
   observed five connected service spans.
 - Sentra has previously documented only in-process propagation; Amaru's
   historical image disables generic OpenTelemetry; Rosie's historical root
-  health handler was not instrumented. Their current deployed trace behavior
-  remains unverified until the exact Jaeger acceptance artifact is inspected.
+  health handler was not instrumented. The November 25 acceptance artifact records the
+  trace from their updated pinned images.
 - First [CI on this review branch](https://github.com/szl-holdings/szl-build-env/actions/runs/44109044471)
   stopped at `make verify`: Cosign v2.4.1 returned `no signatures found` for
   the newly published A11oy artifact. A11oy's publisher run uses Cosign v3.1.4,
@@ -128,8 +136,8 @@ unavailable historical source repository current or reproducible.
   issuer, workflow commit, and push-trigger certificate predicates remain exact.
   A successful signing log is NOT evidence of a successful verification.
   The newer A11oy publisher also logs a self-attested SLSA predicate which
-  older slsa-verifier 2.6 may misclassify as absent. Therefore A11oy uniquely
-  requires a separate Cosign v3 `verify-attestation --type slsaprovenance`
+  older slsa-verifier 2.6 may misclassify as absent. At that revision A11oy alone
+  required a separate Cosign v3 `verify-attestation --type slsaprovenance`
   check with the same exact source certificate binding, failing hard on
   missing/invalid attestation. This is signed org-owned provenance, **not**
   independent SLSA L2 or runtime admission evidence.
