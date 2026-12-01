@@ -14,7 +14,7 @@ ISTIO_SHA256_LINUX_ARM64 := ad536def76062d5a4f83b2156e09cb80609fdd1d6e2fbcf1d7d8
 ISTIO_SHA256_OSX_AMD64   := 734763685696154c8cb5bba186878b395c7fc4c3f3401b14ee6430991a1375ff
 ISTIO_SHA256_OSX_ARM64   := ebac1c4ee977a45fc7b8f6c5a5bbfd28bcc168734c96d1f466a34a3d721a5a41
 OTEL_VERSION    ?= 0.135.0
-GATEWAY_API_VERSION ?= v1.2.1
+# Gateway API release defaults and manifest digest live in bootstrap/apply-gateway-crds.py.
 KIND_CLUSTER    ?= szl-build-env
 BUNDLE          ?= oci://ghcr.io/szl-holdings/szl-uds-bundle:uds-v0.2.0
 ORGAN_TAG       ?= uds-v0.2.0
@@ -62,8 +62,7 @@ cluster: ## Create the single-node kind cluster
 	@kubectl label namespace $(NAMESPACE) istio.io/dataplane-mode=ambient --overwrite
 
 mesh: istioctl cluster ## Install Istio ambient mesh (ztunnel + CNI), no sidecars
-	@echo ">> installing Gateway API CRDs ($(GATEWAY_API_VERSION))"
-	@kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
+	@python3 bootstrap/apply-gateway-crds.py
 	@kubectl wait --for=condition=Established --timeout=60s \
 	  crd/gateways.gateway.networking.k8s.io \
 	  crd/httproutes.gateway.networking.k8s.io
