@@ -24,6 +24,10 @@
 [Product](https://a-11-oy.com) · [Proof](https://a11oy.net) · [GitHub organization](https://github.com/szl-holdings)
 <!-- /szl:header -->
 
+## Scope and data boundary
+
+The repository is public and provides a local environment for SZL's 5-organ governance stack. Its non-clinical status, patient-data and PHI handling, and synthetic-only status are UNKNOWN. There is no hosted demo by design.
+
 ## 💡 Why it matters
 
 Engineers and design partners can stand up the governed-AI topology on a laptop, verify exact image identities, and see every missing runtime proof fail closed instead of being presented as an end-to-end success.
@@ -95,6 +99,13 @@ source/run ledger and historical-source limitations are recorded in
 ---
 
 ## 10-minute quickstart
+
+## What this is NOT
+
+- It is not Iron Bank, FedRAMP, or CMMC L2+.
+- It is SLSA L1 honest: no build-provenance attestation workflow exists, and L2 is not yet produced.
+- A real five-organ run requires read-only GHCR access because the killinchu image is private; an anonymous 4/5 deployment is not complete.
+- Router inference requires an explicit `--infer` invocation and a caller token supplied through the environment; a read-only pass does not establish provider inference or five-organ runtime acceptance.
 
 ```bash
 # 0. prerequisites (see Host prerequisites below) — Docker, kubectl, kind, istioctl
