@@ -178,8 +178,8 @@ make demo         # exits non-zero unless image, readiness, trace, and DSSE gate
 > **Docker memory:** the ambient mesh + 5 organs + collector need ~6 GB working set.
 > Set Docker Desktop to **8 GB+** (Settings → Resources). Less than 6 GB will OOM ztunnel.
 
-> **Cosign version:** on 2026-12-28 `make verify` passed 5/5 with Cosign v3.1.4
-> and failed 4/5 with Cosign v2.4.1 (MEASURED; see
+> **Cosign version:** on 2026-12-28 `make verify` passed 5/5 with Cosign v3.1.4;
+> with Cosign v2.4.1, 4 of 5 organs failed (MEASURED; see
 > [`HONEST_GAPS.md`](./HONEST_GAPS.md) §1). Use the CI pin.
 
 ---

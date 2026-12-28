@@ -132,8 +132,8 @@ if sample:
             kind = "json"
         except (ValueError, UnicodeError, RecursionError):
             pass
-# Only permit the exact finite rejection codes emitted by A11oy's
-# protected-source fixed fan-out. Never write raw response strings or arbitrary
+# Only permit the exact finite rejection codes emitted by the pinned a11oy
+# image's fixed fan-out route. Never write raw response strings or arbitrary
 # JSON keys from a potentially hostile origin into retained evidence.
 reason = None
 peer_failures = None  # UNKNOWN unless an exact versioned causal map is accepted.

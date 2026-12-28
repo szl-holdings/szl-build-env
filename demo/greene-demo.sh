@@ -27,8 +27,10 @@ make up
 pause
 
 bold "Beat 2/4 — honest supply-chain gate (cosign + slsa-verifier, fail-closed)"
-echo "Watch: every organ must verify. A registry access, signature or attestation"
-echo "failure is a hard FAIL, never a KNOWN-GAP — we do not fake it green."
+echo "Watch: every organ must verify. A registry access or signature failure, or"
+echo "missing or invalid provenance for a11oy, sentra, amaru or rosie, is a hard"
+echo "FAIL, never a KNOWN-GAP. killinchu provenance that slsa-verifier finds"
+echo "absent, or from a builder it does not trust, shows as honest L1 and passes."
 echo "\$ make verify"
 make verify || true
 pause

@@ -140,13 +140,15 @@ It is not evidence of protection when any pinned image was published.
   cluster in this review). Keeping or dropping this path after the anonymous
   read is an owner decision. Nothing in this file relaxes it.
 - **Host `make verify` does not use the Secret** (MEASURED,
-  2026-12-28T22:17Z). `verify/cosign-init.sh --all` reads no Kubernetes Secret;
+  2026-12-28T22:17Z; re-run with the same result at 23:12Z).
+  `verify/cosign-init.sh --all` reads no Kubernetes Secret;
   it uses whatever registry access the host has. Run from a `git archive` copy
   of this tree with an empty `DOCKER_CONFIG` and no registry credential, using
   the CI tool versions (Cosign v3.1.4, SHA-256 `424e2c97...bbfa`;
-  slsa-verifier v2.6.0), it printed `RESULT: 5/5 organs PASS`. The same run
-  with Cosign v2.4.1 failed 4/5: `a11oy` `no signatures found`, and `sentra`,
-  `amaru` and `rosie` `signed provenance absent or invalid`.
+  slsa-verifier v2.6.0), it printed `RESULT: 5/5 organs PASS`. Repeated with
+  Cosign v2.4.1, 4 of 5 organs failed: `a11oy` `no signatures found`, and
+  `sentra`, `amaru` and `rosie` `signed provenance absent or invalid`;
+  `killinchu` passed (honest L1).
 - **Authenticated path:** pass a `read:packages` credential on standard input to
   `bootstrap/configure-ghcr-pull-auth.py`. The helper creates a fresh, immutable
   `szl/szl-ghcr-pull` Secret. Only the killinchu pod references it for kubelet
@@ -202,6 +204,11 @@ It is not evidence of protection when any pinned image was published.
 - The in-pod init container (`manifests/organs/*.yaml`) runs `cosign verify` only;
   it is the hard fail-closed gate at pod start and does not check provenance. The
   authoritative full gate is `verify/cosign-init.sh` (run by `make verify`).
+- **Gap: mutable init-container tag** (read from `manifests/organs/*.yaml` on
+  2026-12-28). The `sentra`, `amaru`, `killinchu` and `rosie` init containers
+  run `ghcr.io/sigstore/cosign/cosign:v2.4.1`, a mutable tag; only `a11oy` pins
+  its Cosign image by digest. Pinning the other four is an owner decision and is
+  not done here.
 
 ## 4. The published bundle vs. per-image pulls
 

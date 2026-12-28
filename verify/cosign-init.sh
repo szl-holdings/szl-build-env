@@ -2,9 +2,11 @@
 # cosign-init.sh — the HONEST, fail-closed supply-chain gate.
 #
 # Two roles:
-#   1. As `make verify` (--all): runs cosign verify + slsa-verifier against every
-#      organ image from the host, prints a per-organ verdict matrix, exits non-zero
-#      if any REQUIRED organ fails. This is the gate an engineer runs locally.
+#   1. As `make verify` (--all): runs cosign verify against every organ image
+#      from the host, then cosign verify-attestation --type slsaprovenance for
+#      a11oy, sentra, amaru and rosie, and slsa-verifier for killinchu only.
+#      Prints a per-organ verdict matrix and exits non-zero if any organ fails.
+#      This is the gate an engineer runs locally.
 #   2. As the in-pod init container logic (mirrored inline in manifests/organs/*.yaml):
 #      the pod fails to start if cosign verify fails.
 #

@@ -3,13 +3,16 @@
 # Doctrine v11 LOCKED 749/14/163 · Lambda Conjecture 1 · SLSA L1 honest
 #
 # Helm values overlay that injects the cosign private key as an ENV VAR
-# (NOT a mounted file) into each of the five SZL organ Deployments.
+# (NOT a mounted file) into the five SZL organ Deployments listed below.
+# Only images whose pinned source ships szl_dsse.py (a11oy and killinchu)
+# read it; the rebuilt sentra, amaru and rosie images ignore it.
 #
 # Apply with, e.g.:
 #   helm upgrade --install <organ> <chart> -n szl -f deploy/helm/values-cosign.yaml
 #
-# The secret is OPTIONAL (optional: true): if it is absent the organ emits
-# honest UNSIGNED DSSE receipts (signatures: []) — it NEVER fabricates a signature.
+# The secret is OPTIONAL (optional: true): if it is absent, a11oy and killinchu
+# emit honest UNSIGNED DSSE receipts (signatures: []) and NEVER fabricate a
+# signature. The rebuilt sentra, amaru and rosie emit no receipts.
 
 cosign:
   secretName: szl-cosign      # Kubernetes Secret holding the private key
