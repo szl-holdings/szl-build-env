@@ -1,7 +1,10 @@
 # Organ Deployment: rosie
-# Source: signed source; szl-holdings/rosie protected main at 6b64ef3bdc4f89831654837515bf760b8c8a8ad5
+# Source: szl-holdings/rosie 6b64ef3bdc4f89831654837515bf760b8c8a8ad5
+# Signed by a push to refs/heads/main (run 45086473772). Rebuilt
+# contract-only service: GET /healthz, OTLP span only for a sampled traceparent.
 # Image: ghcr.io/szl-holdings/rosie@sha256:dfa93e2d7f2e2de9437b07d9ec56ee1794ffcff752cf6dc634abd2707cb3d1ab
-# Supply-chain gate: initContainer runs cosign verify + slsa-verifier. FAIL-CLOSED.
+# Supply-chain gate: initContainer runs cosign verify. FAIL-CLOSED.
+# The host gate verify/cosign-init.sh also checks provenance (make verify).
 apiVersion: apps/v1
 kind: Deployment
 metadata:

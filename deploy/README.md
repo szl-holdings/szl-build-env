@@ -3,7 +3,7 @@
 
 # SZL Organ Deployments — Cosign Signing Key Wiring
 
-These manifests deploy the five SZL flagship organs (`a11oy`, `sentra`, `amaru`,
+These manifests deploy the five SZL organs (`a11oy`, `sentra`, `amaru`,
 `killinchu`, `rosie`) into the `szl` namespace and mount the cosign **private**
 signing key as the env var **`SZL_COSIGN_PRIVATE_KEY_PEM`** — **as an env var,
 not a mounted file**.
@@ -21,16 +21,18 @@ env:
 ```
 
 `optional: true` is the honesty contract: if the `szl-cosign` secret is not
-present, the pod still starts and the organ emits **UNSIGNED** DSSE receipts
-(`signatures: []`, `honesty: UNSIGNED`). No signature is ever fabricated. The
-moment the secret exists, every organ's `szl_dsse` signer flips to **real
-ECDSA-P256-SHA256** signatures.
+present, the pod still starts. Organs whose pinned source ships `szl_dsse.py`
+(`a11oy` and `killinchu`) then emit **UNSIGNED** DSSE receipts
+(`signatures: []`, `honesty: UNSIGNED`). No signature is ever fabricated. When
+the secret exists, their `szl_dsse` signer can produce real ECDSA-P256-SHA256
+signatures. The rebuilt `sentra`, `amaru` and `rosie` images contain only
+`serve.py`, read no signing key and emit no receipts.
 
-The separate `szl-ghcr-pull` Secret authenticates image pulls for the private
-killinchu image. It is not a signing key and is referenced by no public-image
-organ. Create it after the `szl` namespace exists by piping a `read:packages`
-token to `bootstrap/configure-ghcr-pull-auth.py`; never place that token on the
-command line. See the root README's authenticated quickstart.
+The separate `szl-ghcr-pull` Secret authenticates image pulls for the
+`killinchu` image. It is not a signing key and no other organ references it.
+Create it after the `szl` namespace exists by piping a `read:packages` token to
+`bootstrap/configure-ghcr-pull-auth.py`; never place that token on the command
+line. See the root README's authenticated quickstart.
 
 ## Create the secret (founder, once)
 

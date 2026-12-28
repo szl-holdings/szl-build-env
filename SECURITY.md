@@ -24,9 +24,9 @@ before any public disclosure.
 Never pass a GHCR token as a command-line argument or commit a Docker config or
 Kubernetes pull Secret. `bootstrap/configure-ghcr-pull-auth.py` consumes a
 read-only credential from standard input and creates a fresh immutable Secret in
-the `szl` namespace. The credential is referenced only by the private killinchu
-pod, mounted read-only only in its Cosign verification init container, and is not
-mounted into the application container. CI rejects forked private-image acceptance
+the `szl` namespace. The credential is referenced only by the `killinchu` pod,
+mounted read-only only in its Cosign verification init container, and is not
+mounted into the application container. CI rejects forked credentialed acceptance
 and uses only the job-scoped `GITHUB_TOKEN` permission `packages: read`.
 
 The helper refuses to replace an existing Secret. Rotate intentionally by deleting

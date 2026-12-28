@@ -1,7 +1,10 @@
 # Organ Deployment: amaru
-# Source: signed source; szl-holdings/amaru protected main at 6e9c2fee26f5e8f5bd629dfda9e13cdb63a9688d
+# Source: szl-holdings/amaru 6e9c2fee26f5e8f5bd629dfda9e13cdb63a9688d
+# Signed by a push to refs/heads/main (run 45086464581). Rebuilt
+# contract-only service: GET /healthz, OTLP span only for a sampled traceparent.
 # Image: ghcr.io/szl-holdings/amaru@sha256:c9f39694f9e8120bc5ba19c20db88d3a271eafa87eeb3bd03bca352a5ae82512
-# Supply-chain gate: initContainer runs cosign verify + slsa-verifier. FAIL-CLOSED.
+# Supply-chain gate: initContainer runs cosign verify. FAIL-CLOSED.
+# The host gate verify/cosign-init.sh also checks provenance (make verify).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
