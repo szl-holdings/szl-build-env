@@ -27,8 +27,8 @@ make up
 pause
 
 bold "Beat 2/4 — honest supply-chain gate (cosign + slsa-verifier, fail-closed)"
-echo "Watch: every organ must verify. A missing pull credential, signature or"
-echo "attestation is a hard FAIL, never a KNOWN-GAP — we do not fake it green."
+echo "Watch: every organ must verify. A registry access, signature or attestation"
+echo "failure is a hard FAIL, never a KNOWN-GAP — we do not fake it green."
 echo "\$ make verify"
 make verify || true
 pause
