@@ -171,12 +171,16 @@ make demo         # exits non-zero unless image, readiness, trace, and DSSE gate
 | kubectl | 1.30+ | https://kubernetes.io/docs/tasks/tools/ |
 | kind | 0.32.0 | `go install sigs.k8s.io/kind@v0.32.0` |
 | istioctl | 1.25.0 | `make istioctl` (downloads pinned binary into `./bin`) |
-| cosign | 2.x | https://docs.sigstore.dev/cosign/system_config/installation/ |
-| slsa-verifier | 2.x | https://github.com/slsa-framework/slsa-verifier#installation |
+| cosign | v3.1.4 (the CI pin) | https://docs.sigstore.dev/cosign/system_config/installation/ |
+| slsa-verifier | 2.x (CI uses v2.6.0) | https://github.com/slsa-framework/slsa-verifier#installation |
 | jq | any | `brew install jq` / `apt install jq` |
 
 > **Docker memory:** the ambient mesh + 5 organs + collector need ~6 GB working set.
 > Set Docker Desktop to **8 GB+** (Settings → Resources). Less than 6 GB will OOM ztunnel.
+
+> **Cosign version:** on 2026-12-28 `make verify` passed 5/5 with Cosign v3.1.4
+> and failed 4/5 with Cosign v2.4.1 (MEASURED; see
+> [`HONEST_GAPS.md`](./HONEST_GAPS.md) §1). Use the CI pin.
 
 ---
 
@@ -224,10 +228,11 @@ Short version:
   the `killinchu` pod stays blocked and five-organ acceptance fails closed. CI
   derives the same runtime-only credential from its read-only `GITHUB_TOKEN`.
   On 2026-12-28 GHCR issued an anonymous pull token and served the pinned
-  index manifest of all five organs, `killinchu` included; whether to keep the
-  credential path is an owner decision. `killinchu` is pinned to the digest
-  signed by a push to `refs/heads/main` at `e5ca7b75`; the legacy mutable tag
-  is not accepted.
+  manifest of all five organs, `killinchu` included, and host `make verify`,
+  which does not read the Secret, passed 5/5 with no registry credential.
+  Whether to keep the pod's credential path is an owner decision. `killinchu`
+  is pinned to the digest signed by a push to `refs/heads/main` at `e5ca7b75`;
+  the legacy mutable tag is not accepted.
 - **DSSE receipt verification is REAL** — `verify/dsse_verify.py`
   (`make verify-dsse`) verifies ECDSA-P256-SHA256 envelopes against
   `keys/cosign.pub`, emitting honest verdicts (`verified` / `unsigned-honest` /
@@ -237,9 +242,11 @@ Short version:
   services.** The repositories now at those names start on 2026-11-18; the
   historical images were signed from different repository ids, and where those
   repositories are now is UNKNOWN. See `HONEST_GAPS.md` §1.
-- **SLSA L1 is honest; stronger provenance is enforced only where independently
-  accepted.** Every image is digest-pinned and identity-checked. Historical or
-  unavailable source repositories remain explicitly labeled as such.
+- **SLSA L1 is honest; no L2 claim.** Every image is digest-pinned and
+  identity-checked. The host gate also requires exact signed,
+  organization-written `slsaprovenance` for `a11oy`, `sentra`, `amaru` and
+  `rosie`; `killinchu` reports honest L1. Historical or unavailable source
+  repositories remain explicitly labeled as such.
 
 No secrets are committed to this repo. See `HONEST_GAPS.md` § Secrets.
 

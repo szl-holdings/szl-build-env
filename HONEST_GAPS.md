@@ -33,7 +33,7 @@ Full `killinchu` pin:
 from source `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`, publisher run
 `44182142894`. It replaced the earlier pin `sha256:1620a0f3...d2c9` (source
 `cc49a0cc5fa03405fc7894c64040e013911a63bc`, run `32365110327`) in `af12650`
-(#46, 2026-11-17).
+(#46, merged 2026-11-18).
 
 - **What the signature identity says.** Each row was signed by a push to
   `refs/heads/main` of the named repository. Fulcio records the trigger, ref and
@@ -80,11 +80,14 @@ from source `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`, publisher run
   only in the organ name). Only `GET /healthz`:
   - no `traceparent` header: HTTP 200 with `trace_context: false`, no span;
   - exactly one valid, sampled W3C `traceparent`: one SERVER span exported as
-    OTLP/HTTP JSON to `$OTEL_EXPORTER_OTLP_ENDPOINT/v1/traces` (loopback or
-    `*.svc` hosts only), then HTTP 200 with a `traceparent` that keeps the trace
-    id and carries the new span id; a failed export returns 503;
-  - a malformed, repeated or unsampled `traceparent`: 400; any other path: 404;
-    `POST`, `PUT` and `HEAD`: 405.
+    OTLP/HTTP JSON to `<endpoint>/v1/traces`, then HTTP 200 with a
+    `traceparent` that keeps the trace id and carries the new span id;
+  - the endpoint is `$OTEL_EXPORTER_OTLP_ENDPOINT`, else `$SZL_OTLP_ENDPOINT`,
+    admitted only as plain `http` to `localhost`, a loopback IP, or a `*.svc`
+    or `*.svc.cluster.local` host. With no admitted endpoint, a failed export
+    or a non-2xx collector reply, the request gets 503 instead of 200;
+  - a malformed, all-zero, repeated or unsampled `traceparent`: 400; any other
+    path: 404; `POST`, `PUT` and `HEAD`: 405.
   They implement nothing else. They are not the historical services, read no
   signing key and emit no `szl.dsse.receipt` attribute.
 - **Historical images name different repositories** (MEASURED, 2026-12-28T21:41Z).
@@ -128,12 +131,22 @@ It is not evidence of protection when any pinned image was published.
   that does not exist returned 403 at the token step. The same token and manifest
   check returned 200 for the other four pins. The package visibility setting
   itself was not read.
-- **The environment still requires a credential.** The `killinchu` Deployment
-  names `szl-ghcr-pull` as its image pull Secret and mounts it into its Cosign
-  init container. Without that Secret the pod does not start, and both
-  `make verify` and acceptance fail closed; neither presents 4/5 as success.
-  Keeping or dropping this path after the anonymous read is an owner decision.
-  Nothing in this file relaxes it.
+- **The `killinchu` pod still requires a credential.** Its Deployment names
+  `szl-ghcr-pull` as its image pull Secret and mounts it into the Cosign init
+  container through a `registry-auth` volume that is not marked optional.
+  Without that Secret the pod cannot start, so acceptance, which needs five
+  ready deployments, fails closed and never presents 4/5 as success (read from
+  the manifest and `verify/run-acceptance.sh`; not run without the Secret in a
+  cluster in this review). Keeping or dropping this path after the anonymous
+  read is an owner decision. Nothing in this file relaxes it.
+- **Host `make verify` does not use the Secret** (MEASURED,
+  2026-12-28T22:17Z). `verify/cosign-init.sh --all` reads no Kubernetes Secret;
+  it uses whatever registry access the host has. Run from a `git archive` copy
+  of this tree with an empty `DOCKER_CONFIG` and no registry credential, using
+  the CI tool versions (Cosign v3.1.4, SHA-256 `424e2c97...bbfa`;
+  slsa-verifier v2.6.0), it printed `RESULT: 5/5 organs PASS`. The same run
+  with Cosign v2.4.1 failed 4/5: `a11oy` `no signatures found`, and `sentra`,
+  `amaru` and `rosie` `signed provenance absent or invalid`.
 - **Authenticated path:** pass a `read:packages` credential on standard input to
   `bootstrap/configure-ghcr-pull-auth.py`. The helper creates a fresh, immutable
   `szl/szl-ghcr-pull` Secret. Only the killinchu pod references it for kubelet
@@ -141,7 +154,8 @@ It is not evidence of protection when any pinned image was published.
   container never receives the credential as a volume or environment variable.
 - CI uses the job-scoped `GITHUB_TOKEN` with `packages: read`, rejects forked PR
   acceptance before authentication, and removes the host-side Docker config after
-  verification. A missing credential is a hard failure, never an anonymous pass.
+  verification. The credential step runs before `make up`; if it fails, the job
+  fails.
 - The legacy mutable `ghcr.io/szl-holdings/killinchu:uds-v0.2.0` pointer is not
   consumed. No mutable `uds-v0.2.0` or `latest` selector participates in
   acceptance.
@@ -251,11 +265,11 @@ records the review-branch failures that led to the first pass.
 These entries record how the gate failed before 2026-11-23. They are kept as
 evidence; the passes above supersede the HOLD they describe.
 
-- The previous signed A11oy image `c285293c...d21526` was built from source
+- The previous signed `a11oy` image `c285293c...d21526` was built from source
   `a29f43251e63aa20469413bc006896be803a289d`, which did not contain `a11oy_build_env_fanout.py`.
   The observed trace-seed response exceeding 65,536 bytes is consistent with
   a SPA fallback, not an acknowledged fan-out; the response body was not retained.
-- The current A11oy pin `sha256:c08839a06002b88c7c5c11dc8140099f8dd56ba0a618c1b5457bdedf17404cef`
+- The current `a11oy` pin `sha256:c08839a06002b88c7c5c11dc8140099f8dd56ba0a618c1b5457bdedf17404cef`
   comes from source `bab6cbec341f4206edf22d13e93af690f656650f`, signed by a push
   to `refs/heads/main` and provenance-verified by workflow run `44097341241`.
   That source registers the fixed fan-out route and the isolated kind manifest
@@ -266,21 +280,21 @@ evidence; the passes above supersede the HOLD they describe.
   rebuilt images in §1 replaced them in #50 (`2096c40`).
 - First [CI on this review branch](https://github.com/szl-holdings/szl-build-env/actions/runs/44109044471)
   stopped at `make verify`: Cosign v2.4.1 returned `no signatures found` for
-  the newly published A11oy artifact. A11oy's publisher run uses Cosign v3.1.4,
+  the newly published `a11oy` artifact. Its publisher run uses Cosign v3.1.4,
   whose OCI-referrer signature format requires the matching verifier; this
   review upgrades the host binary with its official SHA-256 locked and the
-  isolated A11oy init gate to the exact immutable v3.1.4 image. The identity,
+  isolated `a11oy` init gate to the exact immutable v3.1.4 image. The identity,
   issuer, workflow commit, and push-trigger certificate predicates remain exact.
   A successful signing log is NOT evidence of a successful verification.
-  The newer A11oy publisher also logs a self-attested SLSA predicate which
-  older slsa-verifier 2.6 may misclassify as absent. At that revision A11oy alone
+  The newer `a11oy` publisher also logs a self-attested SLSA predicate which
+  older slsa-verifier 2.6 may misclassify as absent. At that revision `a11oy` alone
   required a separate Cosign v3 `verify-attestation --type slsaprovenance`
   check with the same exact source certificate binding, failing hard on
   missing/invalid attestation. This is signed org-owned provenance, **not**
   independent SLSA L2 or runtime admission evidence.
 - [Follow-up CI 44115434984](https://github.com/szl-holdings/szl-build-env/actions/runs/44115434984)
   **passed all five** strict Cosign signature verifications. It then exposed
-  the next independent failure: the new A11oy application container entered
+  the next independent failure: the new `a11oy` application container entered
   `CrashLoopBackOff`, and exact `/healthz` readiness timed out after 300s.
   The sanitized acceptance artifact reports `deployment_readiness_timeout`;
   it does not identify the application exception or establish a successful trace.
@@ -288,12 +302,12 @@ evidence; the passes above supersede the HOLD they describe.
   states, restart/exit codes and exception-class counts from bounded previous
   logs. It never exports pod log lines, credentials, response text or env vars.
 - [CI 44118532387](https://github.com/szl-holdings/szl-build-env/actions/runs/44118532387)
-  returned the bounded diagnostic needed for the owned repair: the A11oy
+  returned the bounded diagnostic needed for the owned repair: the `a11oy`
   application container had **five restarts**, last termination
   **`OOMKilled` / exit code 137**; its Cosign init container had completed,
-  and all four other deployments were ready. The signed A11oy runtime
+  and all four other deployments were ready. The signed `a11oy` runtime
   bundles a **986,047,904-byte GGUF**, while the K8s limit was only 512Mi.
-  The isolated kind manifest and generated A11oy deployment now request
+  The isolated kind manifest and generated `a11oy` deployment now request
   1Gi and cap at 3Gi, preserving 512Mi caps for other organs.
   Two `ModuleNotFoundError` string occurrences in truncated prior logs are
   not treated as a verified fatal cause without a complete exception trace.
@@ -301,7 +315,7 @@ evidence; the passes above supersede the HOLD they describe.
   proved all five deployments ready with HTTP 200 health and verified signatures,
   but the exact governed fan-out responded HTTP 503. Its sanitized, bounded
   readback recorded `TRACING_NOT_CONFIGURED`; Jaeger returned HTTP 404 for the
-  injected trace and saw zero verified spans. In A11oy source,
+  injected trace and saw zero verified spans. In `a11oy` source,
   `vsp_otel.middleware._endpoint_policy` rejects non-loopback DNS hosts unless
   explicitly listed in `A11OY_OTEL_ALLOWED_HOSTS`. The isolated kind manifest
   already declared `OTEL_EXPORTER_OTLP_ENDPOINT=http://opentelemetry-collector.szl.svc:4317`
@@ -309,7 +323,7 @@ evidence; the passes above supersede the HOLD they describe.
   (#46) adds only `opentelemetry-collector.szl.svc`, with a source-contract
   assertion; it does not admit wildcard or public OTLP destinations.
 - **Causal peer diagnostic (source candidate, not admitted release):**
-  [A11oy #3673](https://github.com/szl-holdings/a11oy/pull/3673)
+  [`a11oy` #3673](https://github.com/szl-holdings/a11oy/pull/3673)
   preserves the existing exact fan-out contract while returning a deterministic
   `peer_failures` list containing only one of the four fixed names and a finite
   `PEER_*` failure class. The build-env diagnostic now accepts and retains that
@@ -318,9 +332,9 @@ evidence; the passes above supersede the HOLD they describe.
   pass explicit checks. Missing or malformed maps are `null` (UNKNOWN), never
   an empty successful list. No raw body, headers, token, host, upstream exception,
   private data, or signed/settled-transaction claim is stored.
-  #3673 merged as `81aaa467` after `bab6cbec`, so **the pinned A11oy image does
+  #3673 merged as `81aaa467` after `bab6cbec`, so **the pinned `a11oy` image does
   not contain it** (GitHub compare API, 2026-12-28).
-- **Killinchu publisher source advancement (2026-11-17):**
+- **`killinchu` publisher source advancement (2026-11-17):**
   [killinchu PR #641](https://github.com/szl-holdings/killinchu/pull/641)
   was merged to `main` as `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`.
   [GHCR workflow 44182142894](https://github.com/szl-holdings/killinchu/actions/runs/44182142894)
