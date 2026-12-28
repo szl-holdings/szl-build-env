@@ -27,7 +27,8 @@ make up
 pause
 
 bold "Beat 2/4 — honest supply-chain gate (cosign + slsa-verifier, fail-closed)"
-echo "Watch: killinchu shows KNOWN-GAP (private image) — we do not fake it green."
+echo "Watch: every organ must verify. A missing pull credential, signature or"
+echo "attestation is a hard FAIL, never a KNOWN-GAP — we do not fake it green."
 echo "\$ make verify"
 make verify || true
 pause
@@ -48,7 +49,7 @@ echo ""
 echo "Receipt chain spans for the demo trace:"
 kubectl -n "$NAMESPACE" logs deploy/opentelemetry-collector 2>/dev/null \
   | grep -i "szl.dsse" | tail -20 \
-  || echo "   (no DSSE attributes emitted yet — organs must set szl.dsse.receipt; stub gap)"
+  || echo "   (no DSSE attributes emitted; see HONEST_GAPS.md § DSSE)"
 pause
 
 bold "Demo complete"
