@@ -16,9 +16,14 @@ they say. The last review was on 2026-12-28 (UTC).
 ### Pin table
 
 Every organ is selected by an immutable digest and checked against an exact
-Fulcio identity. The same five rows appear in `manifests/organs/`,
-`deploy/organs/`, `scripts/gen_organ_deployments.py`, `verify/cosign-init.sh`
-and `verify/test_registry_auth_contract.py`; that test fails if they diverge.
+Fulcio identity. `verify/test_registry_auth_contract.py` keeps its own digest,
+source SHA, ref and publisher run for each organ. It fails if a digest differs
+in `manifests/organs/`, `deploy/organs/`, `scripts/gen_organ_deployments.py`
+or `verify/cosign-init.sh`, or if a source SHA or ref differs in
+`verify/cosign-init.sh` or the `manifests/organs/` init-container arguments.
+In this file it checks only that the `killinchu` digest, source SHA and
+publisher run appear. No test checks the other publisher runs or the source
+repository column.
 
 | Organ | Immutable digest | Signed source | Publisher run | Source repository |
 |---|---|---|---|---|

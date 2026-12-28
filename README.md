@@ -133,7 +133,8 @@ export DOCKER_CONFIG="$GHCR_AUTH_DIR"
 # 2. bring up the whole stack (kind + istio ambient + otel + 5 organs)
 make up           # ~6-8 min on a warm Docker cache
 
-# 3. prove the supply-chain gate is honest (cosign + slsa-verifier per organ)
+# 3. run the host supply-chain gate: cosign verify for all five organs, then
+#    cosign verify-attestation for four and slsa-verifier for killinchu only
 make verify
 
 # Remove the host copy after verification. The namespace-scoped pull Secret remains.

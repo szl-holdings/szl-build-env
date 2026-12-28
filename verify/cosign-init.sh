@@ -13,8 +13,8 @@
 # Doctrine: SLSA L1 honest; L2 is never required. a11oy, sentra, amaru and
 # rosie must carry exact signed org-written slsaprovenance (no L2 claim).
 # killinchu is checked with slsa-verifier: L2 is printed only if it verifies;
-# no provenance or the org's own builder is reported as honest L1. We DO NOT
-# fake an L2 attestation.
+# no provenance, or provenance from any builder slsa-verifier does not trust,
+# is reported as honest L1. We DO NOT fake an L2 attestation.
 set -uo pipefail
 
 NAMESPACE="${NAMESPACE:-szl}"

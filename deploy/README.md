@@ -25,8 +25,9 @@ present, the pod still starts. Organs whose pinned source ships `szl_dsse.py`
 (`a11oy` and `killinchu`) then emit **UNSIGNED** DSSE receipts
 (`signatures: []`, `honesty: UNSIGNED`). No signature is ever fabricated. When
 the secret exists, their `szl_dsse` signer can produce real ECDSA-P256-SHA256
-signatures. The rebuilt `sentra`, `amaru` and `rosie` images contain only
-`serve.py`, read no signing key and emit no receipts.
+signatures. In the rebuilt `sentra`, `amaru` and `rosie` images the only
+application file is `serve.py`, on a digest-pinned `python:3.12-slim` base.
+They read no signing key and emit no receipts.
 
 The separate `szl-ghcr-pull` Secret authenticates image pulls for the
 `killinchu` image. It is not a signing key and no other organ references it.
