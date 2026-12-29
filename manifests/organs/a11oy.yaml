@@ -1,7 +1,9 @@
 # Organ Deployment: a11oy
-# Source: signed protected-main build bab6cbec341f4206edf22d13e93af690f656650f; five-organ trace acceptance pending
+# Source: szl-holdings/a11oy bab6cbec341f4206edf22d13e93af690f656650f
+# Signed by a push to refs/heads/main (run 44097341241); see HONEST_GAPS.md.
 # Image: ghcr.io/szl-holdings/a11oy@sha256:c08839a06002b88c7c5c11dc8140099f8dd56ba0a618c1b5457bdedf17404cef
-# Supply-chain gate: initContainer runs cosign verify + slsa-verifier. FAIL-CLOSED.
+# Supply-chain gate: initContainer runs cosign verify. FAIL-CLOSED.
+# The host gate verify/cosign-init.sh also checks provenance (make verify).
 apiVersion: apps/v1
 kind: Deployment
 metadata:

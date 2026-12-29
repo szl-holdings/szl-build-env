@@ -42,8 +42,10 @@ product walkthrough.
 ## ⚡ Quick start
 
 Follow the [authenticated 10-minute quickstart](#10-minute-quickstart). The
-killinchu image is private, so a real five-organ run requires read-only GHCR
-access; the setup does not pretend an anonymous 4/5 deployment is complete.
+`killinchu` Deployment requires a runtime `szl-ghcr-pull` Secret, so a real
+five-organ run needs a read-only GHCR credential; the setup does not pretend a
+4/5 deployment is complete. GHCR served the pinned `killinchu` digest to an
+anonymous client on 2026-12-28; see [`HONEST_GAPS.md`](./HONEST_GAPS.md) §1.
 
 For the separate canonical router service, the [router acceptance guide](docs/router-acceptance.md)
 checks an expected GitHub revision, configuration admission and model discovery.
@@ -80,20 +82,23 @@ cluster so any SZL engineer can develop against the real fleet topology in
 | Cluster | kind, single node | node image `v1.32.2` |
 | Mesh | Istio **ambient** (ztunnel + waypoint) | `1.25.0` |
 | Telemetry | OpenTelemetry Collector → Jaeger | collector `0.135.0` |
-| Workloads | 5 organs by canonical role: **a11oy** (gate), **Policy** (egress immune-inspector, image `sentra`), **Provenance Anchor** (read-only reasoning cortex, image `amaru`), **killinchu** (counter-UAS), **Operator** (console, image `rosie`) | five immutable digests |
-| Supply chain | `cosign verify` + `slsa-verifier` init gate | honest fail-closed |
+| Workloads | 5 organs: `a11oy` (gate and five-organ fan-out), `killinchu` (counter-UAS), and the rebuilt contract-only `sentra`, `amaru` and `rosie` (`GET /healthz`; one OTLP span only for a request with a valid sampled `traceparent`) | five immutable digests |
+| Supply chain | per-pod `cosign verify` init gate; host `make verify` adds `cosign verify-attestation` / `slsa-verifier` | honest fail-closed |
 
-> **Naming note (doctrine).** User-facing role names are the canonical ones: **Policy**,
-> **Provenance Anchor**, and **Operator** (plus the Quechua organ names `a11oy` and `killinchu`).
-> The lowercase code-formatted tokens `sentra`/`amaru`/`rosie` appearing in this repo are
-> **immutable infrastructure coordinates only** — OCI image names, Zarf package keys, and k8s
-> manifest filenames — kept verbatim because renaming them breaks image pulls. They are not
-> product/role labels; always refer to the organs by their canonical roles above.
+> **Naming note.** The lowercase, code-formatted organ ids (`a11oy`, `sentra`,
+> `amaru`, `killinchu`, `rosie`) are immutable infrastructure coordinates: OCI
+> image names, Zarf package keys and k8s manifest names, kept verbatim because
+> renaming them breaks image pulls. The pinned `sentra`, `amaru` and `rosie`
+> images are rebuilt services that implement only the organ contract above.
+> They do not provide the product roles once associated with those names, so
+> this repo refers to them by id only.
 
 The bundle remains a distribution coordinate, but the cluster never deploys its
 mutable tag. Every organ is selected by an exact `@sha256:` digest and checked
-against an exact Fulcio workflow/repository/ref/source/trigger identity. The
-source/run ledger and historical-source limitations are recorded in
+against an exact Fulcio workflow/repository/ref/source/trigger identity: a push
+to `refs/heads/main` of the organ's repository at the pinned commit. The
+certificate does not record branch protection. The source/run ledger, current
+branch-protection readings and historical-source limitations are recorded in
 [`HONEST_GAPS.md`](./HONEST_GAPS.md).
 
 ---
@@ -104,7 +109,9 @@ source/run ledger and historical-source limitations are recorded in
 
 - It is not Iron Bank, FedRAMP, or CMMC L2+.
 - It is SLSA L1 honest: no build-provenance attestation workflow exists, and L2 is not yet produced.
-- A real five-organ run requires read-only GHCR access because the killinchu image is private; an anonymous 4/5 deployment is not complete.
+- A real five-organ run requires the read-only `szl-ghcr-pull` Secret that the
+  `killinchu` Deployment mounts; a 4/5 deployment is not complete.
+- Kind-cluster CI acceptance is not a production deployment.
 - Router inference requires an explicit `--infer` invocation and a caller token supplied through the environment; a read-only pass does not establish provider inference or five-organ runtime acceptance.
 
 ```bash
@@ -112,7 +119,8 @@ source/run ledger and historical-source limitations are recorded in
 git clone https://github.com/szl-holdings/szl-build-env.git
 cd szl-build-env
 
-# 1. create the cluster, then install read-only GHCR auth for private killinchu
+# 1. create the cluster, then install the read-only GHCR pull Secret that
+#    the killinchu Deployment requires
 make cluster
 GHCR_USERNAME=your-github-login
 GHCR_AUTH_DIR="$(mktemp -d)"
@@ -125,27 +133,28 @@ export DOCKER_CONFIG="$GHCR_AUTH_DIR"
 # 2. bring up the whole stack (kind + istio ambient + otel + 5 organs)
 make up           # ~6-8 min on a warm Docker cache
 
-# 3. prove the supply-chain gate is honest (cosign + slsa-verifier per organ)
+# 3. run the host supply-chain gate: cosign verify for all five organs, then
+#    cosign verify-attestation for four and slsa-verifier for killinchu only
 make verify
 
 # Remove the host copy after verification. The namespace-scoped pull Secret remains.
 rm -- "$GHCR_AUTH_DIR/config.json" && rmdir "$GHCR_AUTH_DIR"
 unset DOCKER_CONFIG GHCR_AUTH_DIR GHCR_USERNAME
 
-# 4. run the strict trace gate (currently expected to fail on the missing
-#    protected-source fan-out/OTLP runtime prerequisite documented below)
+# 4. run the strict trace gate (fails closed unless five exact health probes
+#    and one fresh connected five-service trace are verified)
 make trace
 
 # 5. tear everything down
 make down
 ```
 
-The token needs only `read:packages`, must be authorized for the organization,
-and the `killinchu` package must grant this repository or operator account read
-access. The helper accepts the token only on standard input. It refuses to
+The token needs only `read:packages` and must be authorized for the
+organization. The helper accepts the token only on standard input. It refuses to
 overwrite an existing pull Secret and never places the token in process arguments
-or command output. An unauthenticated local cluster remains an honest, fail-closed
-4/5 environment; `make trace` will not claim five-organ acceptance.
+or command output. Without the Secret the `killinchu` pod cannot start, so the
+local cluster remains an honest, fail-closed 4/5 environment and `make trace`
+will not claim five-organ acceptance.
 
 One-shot honesty gate:
 
@@ -163,12 +172,16 @@ make demo         # exits non-zero unless image, readiness, trace, and DSSE gate
 | kubectl | 1.30+ | https://kubernetes.io/docs/tasks/tools/ |
 | kind | 0.32.0 | `go install sigs.k8s.io/kind@v0.32.0` |
 | istioctl | 1.25.0 | `make istioctl` (downloads pinned binary into `./bin`) |
-| cosign | 2.x | https://docs.sigstore.dev/cosign/system_config/installation/ |
-| slsa-verifier | 2.x | https://github.com/slsa-framework/slsa-verifier#installation |
+| cosign | v3.1.4 (the CI pin) | https://docs.sigstore.dev/cosign/system_config/installation/ |
+| slsa-verifier | 2.x (CI uses v2.6.0) | https://github.com/slsa-framework/slsa-verifier#installation |
 | jq | any | `brew install jq` / `apt install jq` |
 
 > **Docker memory:** the ambient mesh + 5 organs + collector need ~6 GB working set.
 > Set Docker Desktop to **8 GB+** (Settings → Resources). Less than 6 GB will OOM ztunnel.
+
+> **Cosign version:** on 2026-12-28 `make verify` passed 5/5 with Cosign v3.1.4;
+> with Cosign v2.4.1, 4 of 5 organs failed (MEASURED; see
+> [`HONEST_GAPS.md`](./HONEST_GAPS.md) §1). Use the CI pin.
 
 ---
 
@@ -188,7 +201,7 @@ verify/run-acceptance.sh           exact per-image health + connected trace acce
 verify/validate_route_ack.py       strict route acknowledgement validator
 verify/validate_jaeger_trace.py    fresh parent-linked Jaeger graph validator
 demo/greene-demo.sh                June 9 scripted demo
-.github/workflows/ci.yml           PR and main-push CI: make up + make verify in kind
+.github/workflows/ci.yml           PR and main-push CI: make up, make verify and acceptance in kind
 HONEST_GAPS.md                     everything currently stubbed and why
 ```
 
@@ -206,25 +219,35 @@ source-bound acceptance artifact, including any prerequisite failure.
 Read [`HONEST_GAPS.md`](./HONEST_GAPS.md) before you trust a green check.
 Short version:
 
-- **`killinchu` image is private.** Local operators must install a read-only
-  runtime pull credential with `bootstrap/configure-ghcr-pull-auth.py`; without
-  it, killinchu stays blocked and five-organ acceptance fails closed. CI derives
-  the same runtime-only credential from its read-only `GITHUB_TOKEN`. The other
-  4 organs pull anonymously. Killinchu is pinned to the keyless-signed,
-  SLSA-attested protected-main digest; the unsigned legacy mutable tag is not
-  accepted by this environment.
+- **Kind-cluster five-organ acceptance passes on `main`.** The newest `main` CI
+  run, [52365216432](https://github.com/szl-holdings/szl-build-env/actions/runs/52365216432)
+  at `9b92d6b` on 2026-12-28, logged `[PASS] five deployments, five exact health
+  probes, and one fresh connected five-service trace verified` (MEASURED from
+  the job log). This is CI acceptance in kind, not a production deployment.
+- **`killinchu` needs the runtime pull Secret.** Local operators install a
+  read-only credential with `bootstrap/configure-ghcr-pull-auth.py`; without it
+  the `killinchu` pod stays blocked and five-organ acceptance fails closed. CI
+  derives the same runtime-only credential from its read-only `GITHUB_TOKEN`.
+  On 2026-12-28 GHCR issued an anonymous pull token and served the pinned
+  manifest of all five organs, `killinchu` included, and host `make verify`,
+  which does not read the Secret, passed 5/5 with no registry credential.
+  Whether to keep the pod's credential path is an owner decision. `killinchu`
+  is pinned to the digest signed by a push to `refs/heads/main` at `e5ca7b75`;
+  the legacy mutable tag is not accepted.
 - **DSSE receipt verification is REAL** — `verify/dsse_verify.py`
   (`make verify-dsse`) verifies ECDSA-P256-SHA256 envelopes against
   `keys/cosign.pub`, emitting honest verdicts (`verified` / `unsigned-honest` /
   `FAIL`). The in-collector OTTL processor only promotes the attribute and points
   at this verify hook (OTTL cannot run crypto in-path).
-- **The five-service trace is not operational yet.** The published A11oy image
-  has no root fan-out route, Amaru cannot emit the required OTLP span, and Rosie's
-  health path is not instrumented. `make trace` remains fail-closed until signed,
-  immutable protected-source runtime successors provide those exact capabilities.
-- **SLSA L1 is honest; stronger provenance is enforced only where independently
-  accepted.** Every image is digest-pinned and identity-checked. Historical or
-  unavailable source repositories remain explicitly labeled as such.
+- **The `sentra`, `amaru` and `rosie` images are rebuilt, contract-only
+  services.** The repositories now at those names start on 2026-11-18; the
+  historical images were signed from different repository ids, and where those
+  repositories are now is UNKNOWN. See `HONEST_GAPS.md` §1.
+- **SLSA L1 is honest; no L2 claim.** Every image is digest-pinned and
+  identity-checked. The host gate also requires exact signed,
+  organization-written `slsaprovenance` for `a11oy`, `sentra`, `amaru` and
+  `rosie`; `killinchu` reports honest L1. Historical or unavailable source
+  repositories remain explicitly labeled as such.
 
 No secrets are committed to this repo. See `HONEST_GAPS.md` § Secrets.
 

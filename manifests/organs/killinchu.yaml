@@ -1,9 +1,11 @@
 # Organ Deployment: killinchu
-# Source: protected main e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48
+# Source: szl-holdings/killinchu e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48
+# Signed by a push to refs/heads/main (run 44182142894); see HONEST_GAPS.md.
 # Image: ghcr.io/szl-holdings/killinchu@sha256:d7702fa2e9d1f844ccb6c4e62c27e516b2651724dfe8997e2c83c3a3609c9045
-# Supply-chain gate: initContainer runs cosign verify + slsa-verifier. FAIL-CLOSED.
-# The image is private on GHCR. bootstrap/configure-ghcr-pull-auth.py creates the
-# runtime-only Secret this Deployment requires; credentials are never committed.
+# Supply-chain gate: initContainer runs cosign verify. FAIL-CLOSED.
+# The host gate verify/cosign-init.sh also checks provenance (make verify).
+# This Deployment requires the runtime-only szl-ghcr-pull Secret, created by
+# bootstrap/configure-ghcr-pull-auth.py; credentials are never committed.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -24,7 +26,7 @@ spec:
         app: killinchu
         szl.organ: "killinchu"
     spec:
-      # Only this private-image pod may use the registry credential. The main
+      # Only this pod may use the registry credential. The main
       # application container does not receive the Secret as a mounted volume.
       automountServiceAccountToken: false
       imagePullSecrets:

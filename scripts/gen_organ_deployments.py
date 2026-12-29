@@ -51,7 +51,8 @@ TEMPLATE = """# SPDX-License-Identifier: Apache-2.0
 # © 2026 Lutar, Stephen P. — SZL Holdings · ORCID 0009-0001-0110-4173
 # Doctrine v11 LOCKED 749/14/163 · Lambda Conjecture 1 · SLSA L1 honest
 # {organ} organ Deployment — cosign private key mounted as an ENV VAR (not a file).
-# The secret is optional: when absent the organ emits honest UNSIGNED receipts.
+# The secret is optional. Images that ship szl_dsse emit honest UNSIGNED
+# receipts without it; the rebuilt sentra, amaru and rosie images ignore it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -82,9 +83,9 @@ spec:
               containerPort: {container_port}
           env:
             # ---- Cosign DSSE signing key (runtime secret) -------------------
-            # Canonical name read first by szl_dsse._load_private_key().
-            # optional: true => if the secret is not set, the organ falls back
-            # to honest UNSIGNED receipts (signatures: []) — never fabricated.
+            # One of the names szl_dsse._load_private_key() reads, in images
+            # that ship szl_dsse. optional: true => without the secret those
+            # images emit honest UNSIGNED receipts (signatures: []).
             - name: SZL_COSIGN_PRIVATE_KEY_PEM
               valueFrom:
                 secretKeyRef:
@@ -116,7 +117,7 @@ def main() -> None:
         container_port = spec["container_port"]
         runtime_auth = ""
         if spec["private"]:
-            runtime_auth = """      # Runtime registry auth is restricted to the one private-image pod.
+            runtime_auth = """      # Runtime registry auth is restricted to the killinchu pod.
       imagePullSecrets:
         - name: szl-ghcr-pull
 """

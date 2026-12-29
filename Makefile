@@ -99,7 +99,7 @@ status: ## Show pod + mesh status
 	@echo "---- ztunnel ----"; kubectl -n istio-system get pods -l app=ztunnel || true
 	@echo "---- waypoint ----"; kubectl -n $(NAMESPACE) get gateways.gateway.networking.k8s.io || true
 
-verify: ## Run the honest cosign + slsa-verifier supply-chain gate for every organ
+verify: ## Host gate: cosign verify all organs; verify-attestation (4) or slsa-verifier (killinchu)
 	@ORGAN_TAG=$(ORGAN_TAG) NAMESPACE=$(NAMESPACE) bash verify/cosign-init.sh --all
 
 verify-dsse: ## Verify a DSSE receipt envelope for real (ECDSA-P256; honest verdicts)

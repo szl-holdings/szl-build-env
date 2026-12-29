@@ -4,23 +4,156 @@
 > that is stubbed, blocked, or not-yet-real. If it is not in this file, it is real.
 > Doctrine v11 LOCKED `749/14/163` @ kernel `c7c0ba17`. Λ = Conjecture 1 (never theorem).
 
+Labels follow doctrine: **MEASURED** means read directly in the review that last
+edited the line, with the date and method given; **REPORTED** means stated by
+another record that was not re-read; **UNVERIFIED** and **UNKNOWN** mean what
+they say. The last review was on 2026-12-28 (UTC).
+
 ---
 
-## 1. killinchu image is PRIVATE on GHCR
+## 1. Organ pins, sources and registry access
 
-- The legacy mutable `ghcr.io/szl-holdings/killinchu:uds-v0.2.0` pointer does
-  **not** carry the required legacy-discoverable signature and is no longer consumed.
-- Protected Killinchu main `cc49a0cc5fa03405fc7894c64040e013911a63bc`
-  produced immutable digest
-  `sha256:1620a0f38054121f1c11705889bc17ed376412934387f07358f354e5d1a0d2c9`
-  in workflow run `32365110327`. That run keyless-signed the digest, verified the
-  exact protected workflow identity and SLSA provenance, published legacy Cosign
-  signature and attestation objects, and read back the immutable tag. This
-  deployment pins that digest. The GHCR package remains private.
-- **Effect:** an unauthenticated local cluster cannot start killinchu. Both
-  `make verify` and the five-organ acceptance gate fail closed; neither presents
-  4/5 as success or downgrades a registry, certificate, or signature error.
-- **We do NOT fake this green.** No assumption is made that killinchu is public.
+### Pin table
+
+Every organ is selected by an immutable digest and checked against an exact
+Fulcio identity. `verify/test_registry_auth_contract.py` keeps its own digest,
+source SHA, ref and publisher run for each organ. It fails if a digest differs
+in `manifests/organs/`, `deploy/organs/`, `scripts/gen_organ_deployments.py`
+or `verify/cosign-init.sh`, or if a source SHA or ref differs in
+`verify/cosign-init.sh` or the `manifests/organs/` init-container arguments.
+In this file it checks only that the `killinchu` digest, source SHA and
+publisher run appear. No test checks the other publisher runs or the source
+repository column.
+
+| Organ | Immutable digest | Signed source | Publisher run | Source repository |
+|---|---|---|---|---|
+| `a11oy` | `c08839a0...04cef` | `bab6cbec341f4206edf22d13e93af690f656650f` | `44097341241` | `szl-holdings/a11oy` |
+| `sentra` | `62da54f9...d08d` | `b9e609f7b897d0f2d689453b7bb870ebcd4e79d1` | `45086503720` | `szl-holdings/sentra`, rebuilt, contract-only (id `1462440160`) |
+| `amaru` | `c9f39694...2512` | `6e9c2fee26f5e8f5bd629dfda9e13cdb63a9688d` | `45086464581` | `szl-holdings/amaru`, rebuilt, contract-only (id `1462440307`) |
+| `killinchu` | `d7702fa2...9045` | `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48` | `44182142894` | `szl-holdings/killinchu` |
+| `rosie` | `dfa93e2d...d1ab` | `6b64ef3bdc4f89831654837515bf760b8c8a8ad5` | `45086473772` | `szl-holdings/rosie`, rebuilt, contract-only (id `1462440462`) |
+
+Full `killinchu` pin:
+`ghcr.io/szl-holdings/killinchu@sha256:d7702fa2e9d1f844ccb6c4e62c27e516b2651724dfe8997e2c83c3a3609c9045`
+from source `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`, publisher run
+`44182142894`. It replaced the earlier pin `sha256:1620a0f3...d2c9` (source
+`cc49a0cc5fa03405fc7894c64040e013911a63bc`, run `32365110327`) in `af12650`
+(#46, merged 2026-11-18).
+
+- **What the signature identity says.** Each row was signed by a push to
+  `refs/heads/main` of the named repository. Fulcio records the trigger, ref and
+  commit SHA from the GitHub OIDC token in the certificate
+  ([Fulcio OID information](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md):
+  `1.3.6.1.4.1.57264.1.2` trigger, `.1.3` SHA, `.1.6` ref, `.1.15` source
+  repository identifier). `verify/cosign-init.sh` and the init containers pin
+  the identity and issuer through the keyless `--certificate-identity` /
+  `--certificate-oidc-issuer` check
+  ([Sigstore: verifying signatures](https://docs.sigstore.dev/cosign/verifying/verify/))
+  plus the repository name, ref, SHA and trigger. A certificate does not record
+  branch protection. Nothing here claims that a branch was protected when an
+  image was published.
+- **The repository identifier is not pinned.** Every check above is by name.
+  A different repository later created under the same name, signing from the
+  same workflow path, satisfies every name-based check. The rebuilt `sentra`,
+  `amaru` and `rosie` are such repositories (see below). Only the exact source
+  SHA pin ties a row to one commit.
+- **Pinned source vs current `main`** (MEASURED, 2026-12-28 21:34–21:40Z). Each
+  pinned SHA is an ancestor of its repository's current `main` (GitHub compare
+  API for `a11oy` and `killinchu`; `git merge-base --is-ancestor` on fresh
+  clones for the other three). `main` has moved since: `amaru` and `rosie`
+  changed `serve.py` after their pins. Descriptions below are of the pinned SHAs
+  only.
+- **Signing and attestation at publication.** For `amaru` (`45086464581`),
+  `rosie` (`45086473772`) and `killinchu` (`44182142894`) the publisher job logs
+  were read on 2026-12-28: each shows `cosign sign`, `cosign verify` with the
+  exact identity, `cosign attest --type slsaprovenance` and a passing
+  `cosign verify-attestation` for the pinned digest (MEASURED). The `sentra`
+  publisher log (`45086503720`) was not readable in that review; its attestation
+  success is REPORTED by the body of
+  [#50](https://github.com/szl-holdings/szl-build-env/pull/50). The `a11oy`
+  publisher log was not re-read. Consumer-side verification is MEASURED in §6.
+
+### Rebuilt `sentra`, `amaru` and `rosie`
+
+- The pinned images come from rebuilt repositories whose git history starts on
+  2026-11-18 (root commits `3000ccf`, `6fd9202`, `35cd295`). REST metadata reads
+  `amaru` id `1462440307` and `rosie` id `1462440462`, both created
+  2026-11-18T07:04Z (MEASURED, 2026-12-28T21:33Z). REST metadata for `sentra`
+  was not readable in that review; its id `1462440160` comes from the
+  certificate below.
+- **What they serve** (`serve.py` read at each pinned SHA; the three files differ
+  only in the organ name). Only `GET /healthz`:
+  - no `traceparent` header: HTTP 200 with `trace_context: false`, no span;
+  - exactly one valid, sampled W3C `traceparent`: one SERVER span exported as
+    OTLP/HTTP JSON to `<endpoint>/v1/traces`, then HTTP 200 with a
+    `traceparent` that keeps the trace id and carries the new span id;
+  - the endpoint is `$OTEL_EXPORTER_OTLP_ENDPOINT`, else `$SZL_OTLP_ENDPOINT`,
+    admitted only as plain `http` to `localhost`, a loopback IP, or a `*.svc`
+    or `*.svc.cluster.local` host. With no admitted endpoint, a failed export
+    or a non-2xx collector reply, the request gets 503 instead of 200;
+  - a malformed, all-zero, repeated or unsampled `traceparent`: 400; any other
+    path: 404; `POST`, `PUT` and `HEAD`: 405.
+  They implement nothing else. They are not the historical services, read no
+  signing key and emit no `szl.dsse.receipt` attribute.
+- **Historical images name different repositories** (MEASURED, 2026-12-28T21:41Z).
+  Anonymous GHCR reads of each legacy `sha256-<digest>.sig` object, decoding the
+  Fulcio Source Repository Identifier extension (decoded, not re-verified):
+
+  | Organ | Historical image | Source | Repo id | Pinned image repo id |
+  |---|---|---|---|---|
+  | `sentra` | `60a0efc1...3639` | `84c24336...4c45` | `1225834174` | `1462440160` |
+  | `amaru` | `53301e26...89ff` | `324c3d60...67f8` | `1225834075` | `1462440307` |
+  | `rosie` | `1984a15f...2848` | `97be4e52...4d4a` (tag `uds-v0.3.1`) | `1251472634` | `1462440462` |
+
+  The names `szl-holdings/{sentra,amaru,rosie}` now resolve to the rebuilt
+  repositories. Where the original repositories are now is **UNKNOWN**: this file
+  does not say whether they were renamed, transferred or removed. A signature
+  proves publisher identity and subject digest. It does not make an unavailable
+  historical source current or reproducible.
+
+### Branch protection: current state only
+
+Read on 2026-12-28T21:34Z from `GET repos/szl-holdings/<repo>/branches/main`
+and `GET repos/szl-holdings/<repo>/rules/branches/main`. This is today's state.
+It is not evidence of protection when any pinned image was published.
+
+| Repo | `protected` | Rules reported for `main` |
+|---|---|---|
+| `a11oy` | `true` | ruleset `24554159`: 6 required checks, linear history, no force push, no deletion, squash PRs with 0 approvals; ruleset `28528231`: `trusted-contract` check |
+| `killinchu` | `true` | ruleset `28312485`: 14 required checks (strict), linear history, no force push, no deletion, squash PRs with 0 approvals |
+| `amaru` | `true` | no rulesets; classic protection enabled, the branches API lists no required checks, other settings need admin access (HTTP 403) |
+| `rosie` | `true` | same as `amaru` |
+| `sentra` | not read | REST was not readable in that review: **UNVERIFIED** |
+
+### Registry access (`killinchu`)
+
+- **Anonymous read observed** (MEASURED, 2026-12-28T21:35Z). An unauthenticated
+  `GET https://ghcr.io/token?scope=repository:szl-holdings/killinchu:pull&service=ghcr.io`
+  returned 200. With that token,
+  `GET /v2/szl-holdings/killinchu/manifests/sha256:d7702fa2...9045` returned
+  200: an OCI image index whose body SHA-256 equals the pinned digest. Its amd64
+  manifest and config blob also returned 200. A control request for a package
+  that does not exist returned 403 at the token step. The same token and manifest
+  check returned 200 for the other four pins. The package visibility setting
+  itself was not read.
+- **The `killinchu` pod still requires a credential.** Its Deployment names
+  `szl-ghcr-pull` as its image pull Secret and mounts it into the Cosign init
+  container through a `registry-auth` volume that is not marked optional.
+  Without that Secret the pod cannot start, so acceptance, which needs five
+  ready deployments, fails closed and never presents 4/5 as success (read from
+  the manifest and `verify/run-acceptance.sh`; not run without the Secret in a
+  cluster in this review). Keeping or dropping this path after the anonymous
+  read is an owner decision. Nothing in this file relaxes it.
+- **Host `make verify` does not use the Secret** (MEASURED,
+  2026-12-28T22:17Z; re-run with the same result at 23:12Z).
+  `verify/cosign-init.sh --all` reads no Kubernetes Secret;
+  it uses whatever registry access the host has. Run from a `git archive` copy
+  of this tree with an empty `DOCKER_CONFIG` and no registry credential, using
+  the CI tool versions (Cosign v3.1.4, SHA-256 `424e2c97...bbfa`;
+  slsa-verifier v2.6.0), it printed `RESULT: 5/5 organs PASS`. Repeated with
+  Cosign v2.4.1, 4 of 5 organs failed: `a11oy` `no signatures found`, and
+  `sentra`, `amaru` and `rosie` `signed provenance absent or invalid`;
+  `killinchu` passed (honest L1).
 - **Authenticated path:** pass a `read:packages` credential on standard input to
   `bootstrap/configure-ghcr-pull-auth.py`. The helper creates a fresh, immutable
   `szl/szl-ghcr-pull` Secret. Only the killinchu pod references it for kubelet
@@ -28,24 +161,11 @@
   container never receives the credential as a volume or environment variable.
 - CI uses the job-scoped `GITHUB_TOKEN` with `packages: read`, rejects forked PR
   acceptance before authentication, and removes the host-side Docker config after
-  verification. The killinchu package must separately grant the repository Actions
-  access; a missing grant or credential is a hard failure, never an anonymous pass.
-- Making the package public remains an alternative founder action:
-  https://github.com/orgs/szl-holdings/packages/container/killinchu/settings.
-- The other four organs pull anonymously today, but they are also selected by
-  immutable digest. Their signed source/run bindings are recorded below; no mutable
-  `uds-v0.2.0` or `latest` selector participates in acceptance.
-
-| Organ | Immutable digest | Signed source | Publisher run | Source status |
-|---|---|---|---|---|
-| a11oy | `c08839a0...04cef` | `bab6cbec341f4206edf22d13e93af690f656650f` | `44097341241` | source-bound signed build; runtime acceptance pending |
-| sentra | `62da54f9...d08d` | `b9e609f7b897d0f2d689453b7bb870ebcd4e79d1` | `45086503720` | exact protected main at publication |
-| amaru | `c9f39694...2512` | `6e9c2fee26f5e8f5bd629dfda9e13cdb63a9688d` | `45086464581` | exact protected main at publication |
-| killinchu | `1620a0f3...d2c9` | `cc49a0cc5fa03405fc7894c64040e013911a63bc` | `32365110327` | exact protected main at publication |
-| rosie | `dfa93e2d...d1ab` | `6b64ef3bdc4f89831654837515bf760b8c8a8ad5` | `45086473772` | exact protected main at publication |
-
-A signature proves publisher identity and subject digest. It does not make an
-unavailable historical source repository current or reproducible.
+  verification. The credential step runs before `make up`; if it fails, the job
+  fails.
+- The legacy mutable `ghcr.io/szl-holdings/killinchu:uds-v0.2.0` pointer is not
+  consumed. No mutable `uds-v0.2.0` or `latest` selector participates in
+  acceptance.
 
 ## 2. DSSE receipt verification is REAL (was a collector stub)
 
@@ -64,22 +184,36 @@ unavailable historical source repository current or reproducible.
   `szl.dsse.verify_hook` pointer; the authoritative verdict comes from the
   sidecar above, keyed by `keys/cosign.pub` (public key — no secret committed).
 - Organs must still actually emit `szl.dsse.receipt` attributes for the chain to
-  populate; the demo prints whatever is emitted and says so if empty.
+  populate; the demo prints whatever is emitted and says so if empty. The
+  rebuilt `sentra`, `amaru` and `rosie` images emit none (§1).
 
-## 3. SLSA: L1 honest, L2 only where provenance exists
+## 3. SLSA: L1 honest; no L2 claim
 
-- Per doctrine: **SLSA L1 honest** — there is no build-provenance attestation
-  workflow in this repo yet, so no L2 is produced. L2 is enforced *only where a
-  provenance attestation already exists* on an image. We are **not** Iron Bank,
+- Per doctrine: **SLSA L1 honest**. There is no build-provenance attestation
+  workflow in this repo, so it produces no L2. We are **not** Iron Bank,
   **not** FedRAMP, **not** CMMC L2+.
-- The host verifier requires Cosign to verify the exact signed SLSA predicate for
-  A11oy, Sentra, Amaru and Rosie. Their publishers use OCI referrers and an
-  organization-owned builder. A missing or invalid attestation fails the check.
-  The pinned Killinchu image follows its separate `slsa-verifier` policy.
-- The in-pod init container (`manifests/organs/*.yaml`) enforces **cosign** as the
-  hard fail-closed gate; it treats missing SLSA provenance as L1-honest so a valid
-  cosign signature is still allowed to start. The authoritative full gate is
-  `verify/cosign-init.sh` (run by `make verify`).
+- Prior art: SLSA v1.0 Build L1 means the package "has provenance showing how it
+  was built"; Build L2 adds that a hosted build platform generates and signs the
+  provenance itself and that downstream verification checks its authenticity
+  ([SLSA v1.0 security levels](https://slsa.dev/spec/v1.0/levels); source:
+  `slsa-framework/slsa` tag `v1.0.0`, `docs/spec/v1.0/levels.md`).
+- The host verifier requires Cosign to verify the exact signed `slsaprovenance`
+  predicate for `a11oy`, `sentra`, `amaru` and `rosie`. In the `amaru` and
+  `rosie` publisher logs that predicate is written by a shell step of the
+  organization's own workflow and then signed (the `killinchu` publisher log
+  shows the same pattern). This is signed, organization-written provenance;
+  this repo does not count it as L2. Those three publisher runs also call
+  `actions/attest-build-provenance`; `verify/cosign-init.sh` does not check that
+  attestation. The pinned `killinchu` image follows its separate
+  `slsa-verifier` policy and reports honest L1.
+- The in-pod init container (`manifests/organs/*.yaml`) runs `cosign verify` only;
+  it is the hard fail-closed gate at pod start and does not check provenance. The
+  authoritative full gate is `verify/cosign-init.sh` (run by `make verify`).
+- **Gap: mutable init-container tag** (read from `manifests/organs/*.yaml` on
+  2026-12-28). The `sentra`, `amaru`, `killinchu` and `rosie` init containers
+  run `ghcr.io/sigstore/cosign/cosign:v2.4.1`, a mutable tag; only `a11oy` pins
+  its Cosign image by digest. Pinning the other four is an owner decision and is
+  not done here.
 
 ## 4. The published bundle vs. per-image pulls
 
@@ -98,52 +232,81 @@ unavailable historical source repository current or reproducible.
   fan-out, W3C context continuation, OTLP export, or five distinct Jaeger service
   identities. Those properties require runtime code in each immutable organ image.
 
-## 6. Five-service fan-out and OTLP trace in the isolated kind cluster
+## 6. Five-organ acceptance in the isolated kind cluster
 
-Protected-main commit `c553ddfb5a7ebf983e146326c94f5ff9e0b5645b` passed
-the five-service runtime check on November 25, 2026. The fan-out returned
-HTTP 200 with a 176-byte acknowledgment. Jaeger found eight fresh connected
-spans across A11oy, Sentra, Amaru, Killinchu and Rosie. The checks below
-document the earlier failures and the conditions for reproducing the result.
-[Acceptance run](https://github.com/szl-holdings/szl-build-env/actions/runs/45537273625) ·
-[Acceptance artifact](https://github.com/szl-holdings/szl-build-env/actions/runs/45537273625/artifacts/14987815951).
+**Newest `main` result: PASS** (MEASURED; job log read 2026-12-28T21:32Z).
+`ci` run [52365216432](https://github.com/szl-holdings/szl-build-env/actions/runs/52365216432),
+a push to `main` at `9b92d6b8ee40180d12b48f2a6f2c789eaa745a7a` on 2026-12-28.
+Its `build-env` job logged at 19:11:39Z:
+`[PASS] five deployments, five exact health probes, and one fresh connected five-service trace verified`.
+Before that, `make verify` in the same job logged five passing Cosign identity
+checks, four passing `slsaprovenance` attestation checks and the `killinchu` L1
+note. Artifact `five-organ-acceptance-9b92d6b8...` (id `18078842906`) was
+uploaded; its contents were not downloaded in that review.
+
+**Scope.** This is acceptance in a kind cluster on a GitHub-hosted runner. It is
+not a production deployment and says nothing about any hosted fleet.
+
+**Main acceptance ledger** (MEASURED from `build-env` job logs, 2026-12-28):
+
+| Run | Head | Date (UTC) | Result |
+|---|---|---|---|
+| `45089190338` | `2096c40` | 2026-11-23 | PASS line present |
+| `45537273625` | `c553ddf` | 2026-11-25 | PASS line present |
+| `46560077017` | `43e455c` | 2026-12-01 | failed in `make up`: Gateway API download returned status 618 |
+| `46561167549` to `52365216432` | `db1f12d` to `9b92d6b` | 2026-12-01 to 2026-12-28 | PASS line present in all 12 runs that were not cancelled |
+
+Cancelled runs are not counted. The six `main` runs from 2026-11-14 to
+2026-11-19 concluded `failure`; their logs were not re-read. The history below
+records the review-branch failures that led to the first pass.
+
+### What the gate requires
 
 - `verify/run-acceptance.sh` requires
   `GET /route?fanout=sentra,amaru,killinchu,rosie`, then requires one fresh Jaeger
   span graph connecting all five services to the exact injected root span. It never
   accepts an unconnected service-name bag or substitutes a health response.
-- The previous signed A11oy image `c285293c...d21526` was built from source
+- The rebuilt `sentra`, `amaru` and `rosie` export a span only for a request
+  with a valid sampled `traceparent` (§1), so their spans in an accepted trace
+  come from the fan-out's requests, not from plain health polls.
+- Publisher identity is **not** evidence of a deployment, an acknowledged route
+  or a Jaeger graph; only the acceptance log above is.
+
+### History: failures before the first pass (superseded)
+
+These entries record how the gate failed before 2026-11-23. They are kept as
+evidence; the passes above supersede the HOLD they describe.
+
+- The previous signed `a11oy` image `c285293c...d21526` was built from source
   `a29f43251e63aa20469413bc006896be803a289d`, which did not contain `a11oy_build_env_fanout.py`.
   The observed trace-seed response exceeding 65,536 bytes is consistent with
   a SPA fallback, not an acknowledged fan-out; the response body was not retained.
-- This change selects image `sha256:c08839a06002b88c7c5c11dc8140099f8dd56ba0a618c1b5457bdedf17404cef`
-  from protected source `bab6cbec341f4206edf22d13e93af690f656650f`, published,
-  keyless-signed and provenance-verified by workflow run `44097341241`.
+- The current `a11oy` pin `sha256:c08839a06002b88c7c5c11dc8140099f8dd56ba0a618c1b5457bdedf17404cef`
+  comes from source `bab6cbec341f4206edf22d13e93af690f656650f`, signed by a push
+  to `refs/heads/main` and provenance-verified by workflow run `44097341241`.
   That source registers the fixed fan-out route and the isolated kind manifest
-  explicitly enables `A11OY_BUILD_ENV_FANOUT=1`. Publisher identity is **not**
-  evidence that the new image was deployed, the route acknowledged, or Jaeger
-  observed five connected service spans.
-- Sentra has previously documented only in-process propagation; Amaru's
-  historical image disables generic OpenTelemetry; Rosie's historical root
-  health handler was not instrumented. The November 25 acceptance artifact records the
-  trace from their updated pinned images.
+  explicitly enables `A11OY_BUILD_ENV_FANOUT=1`.
+- The historical `sentra`, `amaru` and `rosie` images could not join the trace:
+  `sentra` documented only in-process propagation, `amaru` disabled generic
+  OpenTelemetry and `rosie`'s root health handler was not instrumented. The
+  rebuilt images in §1 replaced them in #50 (`2096c40`).
 - First [CI on this review branch](https://github.com/szl-holdings/szl-build-env/actions/runs/44109044471)
   stopped at `make verify`: Cosign v2.4.1 returned `no signatures found` for
-  the newly published A11oy artifact. A11oy's publisher run uses Cosign v3.1.4,
+  the newly published `a11oy` artifact. Its publisher run uses Cosign v3.1.4,
   whose OCI-referrer signature format requires the matching verifier; this
   review upgrades the host binary with its official SHA-256 locked and the
-  isolated A11oy init gate to the exact immutable v3.1.4 image. The identity,
+  isolated `a11oy` init gate to the exact immutable v3.1.4 image. The identity,
   issuer, workflow commit, and push-trigger certificate predicates remain exact.
   A successful signing log is NOT evidence of a successful verification.
-  The newer A11oy publisher also logs a self-attested SLSA predicate which
-  older slsa-verifier 2.6 may misclassify as absent. At that revision A11oy alone
+  The newer `a11oy` publisher also logs a self-attested SLSA predicate which
+  older slsa-verifier 2.6 may misclassify as absent. At that revision `a11oy` alone
   required a separate Cosign v3 `verify-attestation --type slsaprovenance`
   check with the same exact source certificate binding, failing hard on
   missing/invalid attestation. This is signed org-owned provenance, **not**
   independent SLSA L2 or runtime admission evidence.
 - [Follow-up CI 44115434984](https://github.com/szl-holdings/szl-build-env/actions/runs/44115434984)
   **passed all five** strict Cosign signature verifications. It then exposed
-  the next independent failure: the new A11oy application container entered
+  the next independent failure: the new `a11oy` application container entered
   `CrashLoopBackOff`, and exact `/healthz` readiness timed out after 300s.
   The sanitized acceptance artifact reports `deployment_readiness_timeout`;
   it does not identify the application exception or establish a successful trace.
@@ -151,37 +314,28 @@ document the earlier failures and the conditions for reproducing the result.
   states, restart/exit codes and exception-class counts from bounded previous
   logs. It never exports pod log lines, credentials, response text or env vars.
 - [CI 44118532387](https://github.com/szl-holdings/szl-build-env/actions/runs/44118532387)
-  returned the bounded diagnostic needed for the owned repair: the A11oy
+  returned the bounded diagnostic needed for the owned repair: the `a11oy`
   application container had **five restarts**, last termination
   **`OOMKilled` / exit code 137**; its Cosign init container had completed,
-  and all four other deployments were ready. The signed A11oy runtime
+  and all four other deployments were ready. The signed `a11oy` runtime
   bundles a **986,047,904-byte GGUF**, while the K8s limit was only 512Mi.
-  The isolated kind manifest and generated A11oy deployment now request
-  1Gi and cap at 3Gi, preserving 512Mi caps for other organs. This is a
-  source-bound memory-admission correction, **not** proof of runtime success.
+  The isolated kind manifest and generated `a11oy` deployment now request
+  1Gi and cap at 3Gi, preserving 512Mi caps for other organs.
   Two `ModuleNotFoundError` string occurrences in truncated prior logs are
   not treated as a verified fatal cause without a complete exception trace.
 - [CI 44160741070](https://github.com/szl-holdings/szl-build-env/actions/runs/44160741070)
   proved all five deployments ready with HTTP 200 health and verified signatures,
   but the exact governed fan-out responded HTTP 503. Its sanitized, bounded
   readback recorded `TRACING_NOT_CONFIGURED`; Jaeger returned HTTP 404 for the
-  injected trace and saw zero verified spans. In protected A11oy source,
+  injected trace and saw zero verified spans. In `a11oy` source,
   `vsp_otel.middleware._endpoint_policy` rejects non-loopback DNS hosts unless
   explicitly listed in `A11OY_OTEL_ALLOWED_HOSTS`. The isolated kind manifest
   already declared `OTEL_EXPORTER_OTLP_ENDPOINT=http://opentelemetry-collector.szl.svc:4317`
-  but omitted that exact private DNS host from its allowlist. The reviewed
-  repair adds only `opentelemetry-collector.szl.svc`, with a source-contract
-  assertion; it does not admit wildcard or public OTLP destinations. A configured
-  tracer is not collector delivery evidence, and downstream organs may still
-  lack exported spans. A new exact signed-image acceptance run is required.
-- Therefore five-service trace acceptance remains **HOLD** until A11oy boots
-  and its signed container reaches readiness, CI proves a fresh exact
-  traceparent, the validated route acknowledgement, distinct connected spans
-  from all five services, and post-deployment readback.
-  Missing downstream trace capabilities require separately owned source and
-  signed-image repairs; neither skipped gates nor health-only checks count.
+  but omitted that exact private DNS host from its allowlist. The repair
+  (#46) adds only `opentelemetry-collector.szl.svc`, with a source-contract
+  assertion; it does not admit wildcard or public OTLP destinations.
 - **Causal peer diagnostic (source candidate, not admitted release):**
-  [A11oy #3673](https://github.com/szl-holdings/a11oy/pull/3673)
+  [`a11oy` #3673](https://github.com/szl-holdings/a11oy/pull/3673)
   preserves the existing exact fan-out contract while returning a deterministic
   `peer_failures` list containing only one of the four fixed names and a finite
   `PEER_*` failure class. The build-env diagnostic now accepts and retains that
@@ -190,28 +344,20 @@ document the earlier failures and the conditions for reproducing the result.
   pass explicit checks. Missing or malformed maps are `null` (UNKNOWN), never
   an empty successful list. No raw body, headers, token, host, upstream exception,
   private data, or signed/settled-transaction claim is stored.
-  **The currently tested GHCR image does not contain #3673**. A new
-  source-bound, signed immutable image, narrow manifest rebind and exact
-  post-deploy five-organ readback remain required; the diagnostic alone does
-  not repair or certify any downstream exporter.
-- **Killinchu publisher source advancement (November 17, 2026; test only):**
-  [Protected-main PR #641](https://github.com/szl-holdings/killinchu/pull/641)
-  was merged as `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`.
-  Exact [GHCR workflow 44182142894](https://github.com/szl-holdings/killinchu/actions/runs/44182142894)
-  finished successfully and published the immutable, keyless-signed image
+  #3673 merged as `81aaa467` after `bab6cbec`, so **the pinned `a11oy` image does
+  not contain it** (GitHub compare API, 2026-12-28).
+- **`killinchu` publisher source advancement (2026-11-17):**
+  [killinchu PR #641](https://github.com/szl-holdings/killinchu/pull/641)
+  was merged to `main` as `e5ca7b75adbfe54891fcff26c8abbdc61dc1fc48`.
+  [GHCR workflow 44182142894](https://github.com/szl-holdings/killinchu/actions/runs/44182142894)
+  published the keyless-signed image
   `ghcr.io/szl-holdings/killinchu@sha256:d7702fa2e9d1f844ccb6c4e62c27e516b2651724dfe8997e2c83c3a3609c9045`.
-  Publisher logs include exact-source/identity `cosign verify`,
-  `verify-attestation --type slsaprovenance` and immutable tag readback.
-  The builder's own SLSA wording is *not* independently upgraded to a
-  canonical SLSA L2 assurance claim here.
-- This branch now **proposes** relocking only Killinchu to that signed digest,
-  protected SHA and run. The isolated kind source manifest also switches its
-  telemetry exporter to the collector's actual **OTLP/gRPC port 4317** and
-  explicitly admits the exact private DNS hostname
-  `opentelemetry-collector.szl.svc`. Private/production HF settings remain
-  unchanged. Signing/publishing is source evidence, not proof of a current
-  deployed container, a five-span Jaeger graph, model training or settlement.
-  Full `build-env` CI and separate all-service readback still gate the merge.
+  Its log includes exact-source/identity `cosign verify`,
+  `verify-attestation --type slsaprovenance` and immutable tag readback. The
+  builder's own SLSA wording is *not* upgraded to a canonical SLSA L2 assurance
+  claim here. #46 (`af12650`) pinned that digest, source SHA and run and moved
+  the `killinchu` exporter to the collector's OTLP/gRPC port 4317 with the exact
+  private DNS hostname `opentelemetry-collector.szl.svc` admitted.
 
 ## Secrets — what is and is NOT in this repo
 

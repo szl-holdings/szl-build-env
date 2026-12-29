@@ -2,23 +2,28 @@
 # cosign-init.sh — the HONEST, fail-closed supply-chain gate.
 #
 # Two roles:
-#   1. As `make verify` (--all): runs cosign verify + slsa-verifier against every
-#      organ image from the host, prints a per-organ verdict matrix, exits non-zero
-#      if any REQUIRED organ fails. This is the gate an engineer runs locally.
+#   1. As `make verify` (--all): runs cosign verify against every organ image
+#      from the host, then cosign verify-attestation --type slsaprovenance for
+#      a11oy, sentra, amaru and rosie, and slsa-verifier for killinchu only.
+#      Prints a per-organ verdict matrix and exits non-zero if any organ fails.
+#      This is the gate an engineer runs locally.
 #   2. As the in-pod init container logic (mirrored inline in manifests/organs/*.yaml):
 #      the pod fails to start if cosign verify fails.
 #
-# Doctrine: SLSA L1 honest; L2 enforced only where provenance exists. We DO NOT
-# fake an L2 attestation. If an image has no provenance, we say so (L1 honest)
-# rather than printing a green check.
+# Doctrine: SLSA L1 honest; L2 is never required. a11oy, sentra, amaru and
+# rosie must carry exact signed org-written slsaprovenance (no L2 claim).
+# killinchu is checked with slsa-verifier: L2 is printed only if it verifies;
+# no provenance, or provenance from any builder slsa-verifier does not trust,
+# is reported as honest L1. We DO NOT fake an L2 attestation.
 set -uo pipefail
 
 NAMESPACE="${NAMESPACE:-szl}"
 COSIGN_PUB="${COSIGN_PUB:-$(dirname "$0")/../keys/cosign.pub}"
 ORGANS=(a11oy sentra amaru killinchu rosie)
-# killinchu is private, so registry authentication is an explicit prerequisite.
-# Access, signature, certificate, and provenance failures are always hard red;
-# no verifier error is downgraded merely because an image is private.
+# This script reads no Kubernetes Secret; it uses whatever registry access the
+# host has (for example DOCKER_CONFIG). Access, signature, certificate, and
+# provenance failures are always hard red; only the two named slsa-verifier
+# outcomes for killinchu below are reported as honest L1.
 
 red()   { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
