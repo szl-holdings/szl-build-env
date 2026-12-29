@@ -55,7 +55,7 @@ or five-organ runtime acceptance.
 
 ## 🔍 How it works
 
-In two sentences: this component is part of SZL's governed-AI mesh — it enforces policy and emits signed, replayable audit receipts so every AI action can be verified after the fact. The full mathematical foundation, formal proofs, and protocol details are documented below and in the [technical docs](https://szl-holdings.github.io/docs-site).
+In two sentences: this component is part of SZL's governed-AI mesh — it runs the five organs in a local kind cluster, checks each pinned image's exact signed identity, and verifies a DSSE receipt envelope you pass to `make verify-dsse`; it does not show that every AI action emits a receipt, and the rebuilt `sentra`, `amaru` and `rosie` images emit none ([`HONEST_GAPS.md`](./HONEST_GAPS.md) §2). The full mathematical foundation, formal proofs, and protocol details are documented below and in the [technical docs](https://szl-holdings.github.io/docs-site).
 
 ---
 
