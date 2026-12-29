@@ -5,8 +5,8 @@ surface from `szl-holdings/szl-router`. It produces JSON evidence on stdout and
 returns zero only when the requested checks pass. It uses Python 3.10+ and the
 standard library. Tests require pytest.
 
-Supply the exact router commit SHA from the protected GitHub merge or deployment
-you intend to inspect. A source match confirms the runtime reports that revision
+Supply the exact router commit SHA from the GitHub merge or deployment you
+intend to inspect. A source match confirms the runtime reports that revision
 and provides a consistent SHA256 source receipt. It does **not** independently
 compare the runtime files with GitHub, prove a container digest, validate a
 signature, or establish that the revision was merged. Those proof layers remain
