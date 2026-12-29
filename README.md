@@ -158,10 +158,11 @@ or command output. Without the Secret the `killinchu` pod cannot start, so the
 local cluster remains an honest, fail-closed 4/5 environment and `make trace`
 will not claim five-organ acceptance.
 
-One-shot honesty gate:
+One-shot walkthrough (not a gate; `make verify` and `make trace` above are the gates):
 
 ```bash
-make demo         # exits non-zero unless image, readiness, trace, and DSSE gates all pass
+make demo         # walks through up, verify, a seeded request, trace and the DSSE chain; it prints
+                  # each result but does not stop or exit non-zero when a gate fails
 ```
 
 ---
