@@ -70,7 +70,7 @@ cluster so any SZL engineer can develop against the real fleet topology in
 **under 10 minutes**.
 
 > Doctrine v11 LOCKED `749/14/163` @ kernel commit `c7c0ba17`.
-> **NOT** Iron Bank · **NOT** FedRAMP · **NOT** CMMC L2+. SLSA **L1 honest** (no build-provenance attestation workflow — L2 not yet produced).
+> **NOT** Iron Bank · **NOT** FedRAMP · **NOT** CMMC L2+. SLSA **L1 honest** (no build-provenance attestation workflow in this repo; no L2 claim).
 > Mesh: **Istio ambient** (ztunnel + waypoint), *not* sidecar injection — by doctrine we are not Iron Bank.
 
 ---
@@ -108,7 +108,9 @@ branch-protection readings and historical-source limitations are recorded in
 ## What this is NOT
 
 - It is not Iron Bank, FedRAMP, or CMMC L2+.
-- It is SLSA L1 honest: no build-provenance attestation workflow exists, and L2 is not yet produced.
+- It is SLSA L1 honest: this repo has no build-provenance attestation workflow
+  and makes no L2 claim. For the organ publisher runs, see
+  [`HONEST_GAPS.md`](./HONEST_GAPS.md) §3.
 - A real five-organ run requires the read-only `szl-ghcr-pull` Secret that the
   `killinchu` Deployment mounts; a 4/5 deployment is not complete.
 - Kind-cluster CI acceptance is not a production deployment.
