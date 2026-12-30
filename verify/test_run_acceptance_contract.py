@@ -625,6 +625,68 @@ def test_jaeger_trace_rejects_disconnected_service_name_bag(tmp_path):
     assert observation["connected_services"] == []
 
 
+@pytest.mark.parametrize("connected", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_jaeger_trace_handles_long_graphs_in_any_span_order(tmp_path, connected, reverse):
+    payload = _valid_jaeger_payload()
+    spans = payload["data"][0]["spans"]
+    # Still well below the 8 MiB response limit, but deeper than Python's
+    # recursion limit. The four peers occur only at the end of the chain.
+    template = spans[0]
+    chain = []
+    parent_id = VALID_ROOT_SPAN_ID if connected else "eeeeeeeeeeeeeeee"
+    for index in range(1, 1501):
+        span_id = f"{index:016x}"
+        chain.append({
+            **template,
+            "spanID": span_id,
+            "references": [{
+                "refType": "CHILD_OF", "spanID": parent_id,
+                "traceID": VALID_TRACE_ID,
+            }],
+        })
+        parent_id = span_id
+    for span, service in zip(chain[-4:], VALID_FANOUT):
+        span["process"] = {"serviceName": service}
+    payload["data"][0]["spans"] = list(reversed(chain)) if reverse else chain
+
+    result, observation = _run_trace_validator(tmp_path, payload)
+
+    assert result.returncode == 0
+    assert observation["span_count"] == 1500
+    assert observation["state"] == ("complete" if connected else "incomplete")
+    assert observation["connected_services"] == (
+        ["a11oy", "amaru", "killinchu", "rosie", "sentra"] if connected else []
+    )
+
+
+@pytest.mark.parametrize("payload", [
+    b'{"data":' + b"[" * 10000 + b"]" * 10000 + b"}",
+    b'{"data":[],"untrusted":' + b"1" * 10000 + b"}",
+])
+def test_jaeger_trace_records_json_resource_limits_as_malformed(tmp_path, monkeypatch, payload):
+    monkeypatch.setenv("PYTHONINTMAXSTRDIGITS", "4300")
+    result, observation = _run_trace_validator(tmp_path, payload)
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "malformed"
+    assert result.stderr == ""
+    assert observation["failure"] == "malformed_jaeger_json"
+    assert observation["connected_services"] == []
+
+
+def test_jaeger_trace_does_not_admit_a_cycle_disconnected_from_root(tmp_path):
+    payload = _valid_jaeger_payload()
+    spans = payload["data"][0]["spans"]
+    spans[0]["references"][0]["spanID"] = spans[-1]["spanID"]
+
+    result, observation = _run_trace_validator(tmp_path, payload)
+
+    assert result.returncode == 0
+    assert observation["state"] == "incomplete"
+    assert observation["connected_services"] == []
+
+
 @pytest.mark.parametrize(
     ("mutation", "failure"),
     [

@@ -65,7 +65,7 @@ def _load_payload(path: Path):
         return json.loads(text, object_pairs_hook=_unique_object)
     except TraceDataError:
         raise
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+    except (OSError, UnicodeError, ValueError, RecursionError) as error:
         raise TraceDataError("malformed_jaeger_json") from error
 
 
@@ -175,31 +175,27 @@ def evaluate(
             parent_ids.add(parent_id)
         parents[current_span_id] = parent_ids
 
-    memo = {}
-
-    def connected_to_root(current_span_id: str, trail: frozenset[str]) -> bool:
-        if current_span_id == root_span_id:
-            return True
-        if current_span_id in memo:
-            return memo[current_span_id]
-        if current_span_id in trail:
-            return False
-        next_trail = trail | {current_span_id}
-        connected = any(
-            parent_id == root_span_id
-            or (
-                parent_id in span_services
-                and connected_to_root(parent_id, next_trail)
-            )
-            for parent_id in parents[current_span_id]
-        )
-        memo[current_span_id] = connected
-        return connected
+    # Jaeger does not promise parent-before-child order. Walk outward from the
+    # injected root instead of recursing through parents: a valid bounded trace
+    # may contain more spans than Python's recursion limit. Only validated edges
+    # reachable from that exact root can admit a service, including when the
+    # injected root itself has no exported span.
+    children = {}
+    for current_span_id, parent_ids in parents.items():
+        for parent_id in parent_ids:
+            children.setdefault(parent_id, []).append(current_span_id)
+    connected_ids = {root_span_id}
+    pending = [root_span_id]
+    while pending:
+        for child_id in children.get(pending.pop(), ()):
+            if child_id not in connected_ids:
+                connected_ids.add(child_id)
+                pending.append(child_id)
 
     connected_services = {
         span_services[current_span_id]
         for current_span_id in span_services
-        if connected_to_root(current_span_id, frozenset())
+        if current_span_id in connected_ids
     }
     expected_set = set(expected_services)
     if expected_set <= connected_services:
