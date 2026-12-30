@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +69,113 @@ def test_failure_diagnostics_classify_a11oy_without_leaking_raw_pod_logs(tmp_pat
     assert result["containers"][0]["waiting"] == "CrashLoopBackOff"
     assert result["containers"][0]["last_exit_code"] == 1
     assert result["previous_log"]["signals"]["modulenotfounderror"] == 1
+
+
+def _mesh_install_arguments(tmp_path, namespace="szl"):
+    """Capture the production bootstrap invocation without installing anything."""
+    bash = _usable_bash()
+    if bash is None:
+        pytest.skip("a runnable bash is required for the mesh bootstrap test")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    capture = tmp_path / "install.json"
+    istioctl = bin_dir / "istioctl"
+    istioctl.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, pathlib, sys\n"
+        "if sys.argv[1] == 'install':\n"
+        "    pathlib.Path(os.environ['MESH_INSTALL_CAPTURE']).write_text(json.dumps(sys.argv[1:]))\n"
+        "elif sys.argv[1] != 'version':\n"
+        "    raise SystemExit(2)\n",
+        encoding="utf-8",
+    )
+    kubectl = bin_dir / "kubectl"
+    kubectl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    for executable in (istioctl, kubectl):
+        executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
+    env = os.environ.copy()
+    env.update({
+        "ISTIOCTL": str(istioctl), "NAMESPACE": namespace,
+        "MESH_INSTALL_CAPTURE": str(capture),
+        "PATH": os.pathsep.join((str(bin_dir), env["PATH"])),
+    })
+    subprocess.run(
+        [bash, str(ROOT / "bootstrap/install-istio-ambient.sh")],
+        env=env, capture_output=True, text=True, check=True, timeout=10,
+    )
+    arguments = json.loads(capture.read_text(encoding="utf-8"))
+    assert arguments[:2] == ["install", "--skip-confirmation"]
+    return arguments
+
+
+@pytest.mark.parametrize("namespace", ["szl", "telemetry-test"])
+def test_mesh_bootstrap_selects_otlp_receiver_and_preserves_metrics(tmp_path, namespace):
+    arguments = _mesh_install_arguments(tmp_path, namespace)
+    assert all(flag == "--set" for flag in arguments[2::2])
+    settings = dict(value.split("=", 1) for value in arguments[3::2])
+    assert len(settings) == len(arguments[3::2])
+    collector = yaml.safe_load((ROOT / "manifests/otel/collector.yaml").read_text())
+    grpc_port = collector["receivers"]["otlp"]["protocols"]["grpc"]["endpoint"].rsplit(":", 1)[1]
+    assert settings["meshConfig.extensionProviders[0].opentelemetry.port"] == grpc_port
+    assert settings["meshConfig.extensionProviders[0].opentelemetry.service"] == (
+        f"opentelemetry-collector.{namespace}.svc.cluster.local"
+    )
+    assert settings["meshConfig.extensionProviders[0].name"] == settings[
+        "meshConfig.defaultProviders.tracing[0]"
+    ]
+    assert settings["meshConfig.defaultProviders.metrics[0]"] == "prometheus"
+    assert settings["meshConfig.enableTracing"] == "true"
+    assert settings["profile"] == "ambient"
+    assert not any("openCensus" in item for item in arguments)
+
+
+def test_pinned_istio_renders_only_the_mesh_tracing_change(tmp_path):
+    """Optional local render proof; CI's cluster job installs the same config."""
+    renderer = ROOT / "bin/istioctl"
+    if not renderer.is_file():
+        pytest.skip("pinned renderer is unavailable; run make istioctl to enable this proof")
+    version = re.search(r"^ISTIO_VERSION\s+\?=\s+(\S+)", (ROOT / "Makefile").read_text(), re.M).group(1)
+    result = subprocess.run(
+        [str(renderer), "version", "--remote=false"],
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert f"client version: {version}" in result.stdout
+    arguments = _mesh_install_arguments(tmp_path)
+
+    def render(settings):
+        result = subprocess.run(
+            [str(renderer), "manifest", "generate", *settings],
+            capture_output=True, text=True, check=True, timeout=60,
+        )
+        return [item for item in yaml.safe_load_all(result.stdout) if item]
+
+    baseline = render([
+        "--set", "profile=ambient", "--set", "values.global.istioNamespace=istio-system",
+        "--set", "meshConfig.enableTracing=true",
+    ])
+    candidate = render(arguments[2:])
+
+    def mesh_configmap(documents):
+        return next(item for item in documents if item["kind"] == "ConfigMap"
+                    and item["metadata"]["name"] == "istio")
+
+    baseline_map = mesh_configmap(baseline)
+    candidate_map = mesh_configmap(candidate)
+    baseline_mesh = yaml.safe_load(baseline_map["data"]["mesh"])
+    candidate_mesh = yaml.safe_load(candidate_map["data"]["mesh"])
+    assert candidate_mesh["defaultProviders"]["metrics"] == baseline_mesh["defaultProviders"]["metrics"] == ["prometheus"]
+    tracing_providers = candidate_mesh["defaultProviders"].pop("tracing")
+    extension_providers = candidate_mesh.pop("extensionProviders")
+    assert tracing_providers == ["szl-otel"]
+    assert extension_providers == [{
+        "name": "szl-otel", "opentelemetry": {
+            "service": "opentelemetry-collector.szl.svc.cluster.local", "port": 4317,
+        },
+    }]
+    assert candidate_mesh == baseline_mesh
+    unchanged = copy.deepcopy(candidate)
+    mesh_configmap(unchanged)["data"]["mesh"] = baseline_map["data"]["mesh"]
+    assert unchanged == baseline
 
 
 def test_pinned_a11oy_exporter_reaches_collector_grpc_receiver():
