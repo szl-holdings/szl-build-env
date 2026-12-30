@@ -10,7 +10,7 @@ on:
 
 permissions:
   contents: read
-  packages: read   # read-only: authenticate the private killinchu pull in CI.
+  packages: read   # read-only: authenticate the killinchu pull and host make verify registry reads in CI.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -54,7 +54,7 @@ jobs:
       - name: Reject forked private-image acceptance
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          echo "::error::Private-image acceptance requires a branch in this repository and fails closed for forks."
+          echo "::error::Acceptance with the killinchu pull credential requires a branch in this repository and fails closed for forks."
           exit 1
 
       - name: Install kind

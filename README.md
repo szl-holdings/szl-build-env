@@ -55,7 +55,7 @@ or five-organ runtime acceptance.
 
 ## 🔍 How it works
 
-In two sentences: this component is part of SZL's governed-AI mesh — it enforces policy and emits signed, replayable audit receipts so every AI action can be verified after the fact. The full mathematical foundation, formal proofs, and protocol details are documented below and in the [technical docs](https://szl-holdings.github.io/docs-site).
+In two sentences: this component is part of SZL's governed-AI mesh — it runs the five organs in a local kind cluster, checks each pinned image's exact signed identity, and verifies a DSSE receipt envelope you pass to `make verify-dsse`; it does not show that every AI action emits a receipt, and the rebuilt `sentra`, `amaru` and `rosie` images emit none ([`HONEST_GAPS.md`](./HONEST_GAPS.md) §2). The full mathematical foundation, formal proofs, and protocol details are documented below and in the [technical docs](https://szl-holdings.github.io/docs-site).
 
 ---
 
@@ -70,7 +70,7 @@ cluster so any SZL engineer can develop against the real fleet topology in
 **under 10 minutes**.
 
 > Doctrine v11 LOCKED `749/14/163` @ kernel commit `c7c0ba17`.
-> **NOT** Iron Bank · **NOT** FedRAMP · **NOT** CMMC L2+. SLSA **L1 honest** (no build-provenance attestation workflow — L2 not yet produced).
+> **NOT** Iron Bank · **NOT** FedRAMP · **NOT** CMMC L2+. SLSA **L1 honest** (no build-provenance attestation workflow in this repo; no L2 claim).
 > Mesh: **Istio ambient** (ztunnel + waypoint), *not* sidecar injection — by doctrine we are not Iron Bank.
 
 ---
@@ -108,7 +108,9 @@ branch-protection readings and historical-source limitations are recorded in
 ## What this is NOT
 
 - It is not Iron Bank, FedRAMP, or CMMC L2+.
-- It is SLSA L1 honest: no build-provenance attestation workflow exists, and L2 is not yet produced.
+- It is SLSA L1 honest: this repo has no build-provenance attestation workflow
+  and makes no L2 claim. For the organ publisher runs, see
+  [`HONEST_GAPS.md`](./HONEST_GAPS.md) §3.
 - A real five-organ run requires the read-only `szl-ghcr-pull` Secret that the
   `killinchu` Deployment mounts; a 4/5 deployment is not complete.
 - Kind-cluster CI acceptance is not a production deployment.
@@ -156,10 +158,11 @@ or command output. Without the Secret the `killinchu` pod cannot start, so the
 local cluster remains an honest, fail-closed 4/5 environment and `make trace`
 will not claim five-organ acceptance.
 
-One-shot honesty gate:
+One-shot walkthrough (not a gate; `make verify` and `make trace` above are the gates):
 
 ```bash
-make demo         # exits non-zero unless image, readiness, trace, and DSSE gates all pass
+make demo         # walks through up, verify, a seeded request, trace and the DSSE chain; it prints
+                  # each result but does not stop or exit non-zero when a gate fails
 ```
 
 ---

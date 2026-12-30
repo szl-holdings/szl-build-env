@@ -1,4 +1,4 @@
-"""Install the narrow GHCR pull credential used by the private organ.
+"""Install the narrow GHCR pull credential that the killinchu Deployment mounts.
 
 The password/token is accepted only on standard input.  It is never placed in a
 command-line argument, a child-process environment variable, or command output.
@@ -219,7 +219,7 @@ def main() -> int:
         if arguments.docker_config_dir is not None:
             write_local_config(arguments.docker_config_dir, config)
 
-        print("registry pull Secret configured for the private organ")  # no identifiers echoed
+        print("registry pull Secret configured")  # no identifiers echoed
         return 0
     except ConfigurationError as error:
         print(f"[FAIL] {error}", file=sys.stderr)

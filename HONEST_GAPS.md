@@ -7,7 +7,8 @@
 Labels follow doctrine: **MEASURED** means read directly in the review that last
 edited the line, with the date and method given; **REPORTED** means stated by
 another record that was not re-read; **UNVERIFIED** and **UNKNOWN** mean what
-they say. The last review was on 2026-12-28 (UTC).
+they say. The last review, on 2026-12-29 (UTC), re-read section 1 against
+the code and tests; every section keeps the dates it gives.
 
 ---
 
@@ -17,13 +18,32 @@ they say. The last review was on 2026-12-28 (UTC).
 
 Every organ is selected by an immutable digest and checked against an exact
 Fulcio identity. `verify/test_registry_auth_contract.py` keeps its own digest,
-source SHA, ref and publisher run for each organ. It fails if a digest differs
-in `manifests/organs/`, `deploy/organs/`, `scripts/gen_organ_deployments.py`
-or `verify/cosign-init.sh`, or if a source SHA or ref differs in
-`verify/cosign-init.sh` or the `manifests/organs/` init-container arguments.
-In this file it checks only that the `killinchu` digest, source SHA and
-publisher run appear. No test checks the other publisher runs or the source
-repository column.
+source SHA, ref and publisher run for each organ. It requires that exact image
+in the first container (`containers[0]`, the application container today) of
+each `manifests/organs/` and `deploy/organs/` Deployment. Other containers'
+images are not compared with the pin; only the file-wide bans on that organ's
+`:uds-v0.2.0` and `:latest` tags reach those images. In the `cosign-gate` init
+container of each `manifests/organs/` Deployment (the only init container today;
+others are not checked) it requires that exact image as the last argument and as
+the `ORGAN_IMAGE` value, and the exact source SHA and ref after the first
+occurrence of each flag, so a repeated flag later in the list does not fail that
+check. It pins the init container's own Cosign image by digest only for `a11oy`
+(see the mutable init-container tag gap in section 3).
+`test_exact_oci_provenance_is_required_per_publisher` runs
+`verify/cosign-init.sh` with a stub `cosign` and requires the exact image,
+source SHA and ref in the `cosign verify-attestation` call for `a11oy`,
+`sentra`, `amaru` and `rosie`. The script's `cosign verify` arguments and its
+`killinchu` values are checked at most by substring, so a changed value there
+does not fail while the pinned value still appears in the file. In
+`scripts/gen_organ_deployments.py` the test checks the pin only by substring (it
+also rejects the names `ORGAN_IMAGE_TAG` and `IMAGE_TAG` there), but
+`test_generated_deployments_are_reproducible` fails if running the generator
+changes any of the five `deploy/organs/*-deployment.yaml` files, so a different
+image the generator would emit fails there. That test does not check that the
+generator writes each file. `deploy/organs/kustomization.yaml` is written by
+hand and no test checks it. In HONEST_GAPS.md itself it checks only that the
+`killinchu` digest, source SHA and publisher run appear. No test checks the
+other publisher runs or the source repository column.
 
 | Organ | Immutable digest | Signed source | Publisher run | Source repository |
 |---|---|---|---|---|
