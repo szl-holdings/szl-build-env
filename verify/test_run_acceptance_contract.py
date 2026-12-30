@@ -164,8 +164,10 @@ def test_pinned_istio_renders_only_the_mesh_tracing_change(tmp_path):
     baseline_mesh = yaml.safe_load(baseline_map["data"]["mesh"])
     candidate_mesh = yaml.safe_load(candidate_map["data"]["mesh"])
     assert candidate_mesh["defaultProviders"]["metrics"] == baseline_mesh["defaultProviders"]["metrics"] == ["prometheus"]
-    assert candidate_mesh["defaultProviders"].pop("tracing") == ["szl-otel"]
-    assert candidate_mesh.pop("extensionProviders") == [{
+    tracing_providers = candidate_mesh["defaultProviders"].pop("tracing")
+    extension_providers = candidate_mesh.pop("extensionProviders")
+    assert tracing_providers == ["szl-otel"]
+    assert extension_providers == [{
         "name": "szl-otel", "opentelemetry": {
             "service": "opentelemetry-collector.szl.svc.cluster.local", "port": 4317,
         },
